@@ -6,13 +6,16 @@ import { DEFAULT_ASSISTS } from '../../../sim/spawn';
 import { bbParkedNow } from '../score';
 import { BIOBUZZ_SIM } from '../sim';
 import { BB_HALF_X, BB_HALF_Y } from '../config';
+import { bbAimTarget, bbCellSideOf } from '../play';
 import { bbStartBox } from '../start';
+import { shootMove, still } from './moves';
 
 /**
  * A ROBOT TO TRY POSITIONS WITH — put it down or drive it, and read where it is.
  *
  * It is the match physics on a free-play field, so a pose read here is one the robot can really
- * stand in: dropped into a FLOWER it is pushed out, and the number shown is where it ended up. `shoot` answers the question a position is usually picked for: does it score from here?
+ * stand in: dropped into a FLOWER it is pushed out, and the number shown is where it ended up.
+ * `shoot` is the program's own `atirar()` with this side's CELL up: does it score from here?
  *
  * Poses are in the program's frame (blue); `world` is the actual one for `alliance`.
  */
@@ -91,8 +94,8 @@ export function createPoseSandbox(o: { spec: RobotSpec; alliance: Alliance; pose
     },
     tick(input): void {
       const r = world.robots[0];
-      const cmd: RobotCommand = { driveX: 0, driveY: 0, rotate: 0, leftDrive: 0, rightDrive: 0, intake: false, fire: shot?.running ?? false };
-      if (!cmd.fire) {
+      const cmd: RobotCommand = shot?.running ? { ...shootMove(world, r), noAssist: true } : still();
+      if (!shot?.running) {
         const tank = r.spec.drivetrain === 'tank';
         // the stick is the driver's, who stands behind a wall: undo that view so "up" is up on screen
         const s: Vec2 = rot({ x: input.x, y: input.y }, viewAngleOf(o.alliance));
@@ -129,6 +132,8 @@ export function createPoseSandbox(o: { spec: RobotSpec; alliance: Alliance; pose
       const p = pose();
       world = build();
       put(p);
+      const hive = world.biobuzz?.hives[o.alliance];
+      if (hive) hive.up = bbCellSideOf(bbAimTarget(world, world.robots[0]));
       const ids = world.balls.flatMap((b) => (b.state.kind === 'held' && b.state.robot === 0 ? [b.id] : []));
       shot = { running: ids.length > 0, thrown: 0, scored: 0, of: ids.length, ids, hit: new Set(), ticks: 0 };
     },

@@ -110,6 +110,12 @@ export const CAREER_KEY = 'decodesim.career.v1';
 export const AUTO_PROGRAMS_KEY = 'decodesim.autoPrograms.v1';
 /** a tournament kept on this device, and this device's place in one on a LAN server (`tournamentStore.ts`) */
 export const TOURNAMENT_KEY = 'decodesim.tournament.v1';
+/** who this browser is at a LAN server's or a P2P group's tournament and career, and results still to hand in (`ui/deskClient.ts`) */
+export const DESK_KEY = 'decodesim.desk.v1';
+/** the P2P group this browser is in: its code, and whether it is the one that opened it (`lan/group.ts`) */
+export const GROUP_KEY = 'decodesim.group.v1';
+/** (whoever opened the group) its tournament and its shared career */
+export const GROUP_DATA_KEY = 'decodesim.groupData.v1';
 /** index of self-hosted matches awaiting upload. Bodies at `LAN_RUNS_KEY.<id>` */
 export const LAN_RUNS_KEY = 'decodesim.lanruns.v1';
 /** which site banners you closed, as banner id → the revision you closed (`BannerStack.tsx`) */
@@ -151,8 +157,29 @@ export const STORAGE_KEYS: readonly StorageKeyEntry[] = [
     key: TOURNAMENT_KEY,
     storage: 'local',
     category: 'necessary',
-    purpose: 'A tournament you organise on this device, and the name and entry this device has in a tournament on your LAN server. The name is sent only to that LAN server.',
+    purpose: 'A tournament you organise on this device, and the name you play under in a tournament or career on a LAN server or in a P2P group. The name is sent only to that LAN server or group.',
     retention: 'Until you end the tournament or clear your browser data.',
+  },
+  {
+    key: DESK_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'Random codes that prove you are the organiser or the player in a tournament or shared career on a LAN server or in a P2P group, which of your programs your team runs there, and match results not handed in yet. The codes and results are sent only to that server or group.',
+    retention: 'The 12 most recent are kept, until you clear your browser data. Results go as soon as they are handed in, or after a day.',
+  },
+  {
+    key: GROUP_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'The code of the P2P group this browser is in, so a reload goes back to it.',
+    retention: 'Until you clear your browser data.',
+  },
+  {
+    key: GROUP_DATA_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'If you opened a P2P group: its tournament and its shared career, with the names the players typed. The other members of the group can see them.',
+    retention: 'Until you end the tournament and the career, or clear your browser data.',
   },
   {
     key: CAREER_KEY,

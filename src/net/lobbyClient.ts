@@ -1,6 +1,7 @@
 import type { DodgeVerdict } from '../dodge';
 import type { GameId, Physics } from '../types';
 import type { RobotSetup } from '../sim/spawn';
+import type { Alliance } from '../types';
 import type { Transport } from './transport';
 import { getAuthToken } from '../lib/authClient';
 import { setServerNotice } from './notice';
@@ -284,8 +285,8 @@ export class LobbyClient {
    * ⚠️ The CALLER gates on `serverCaps()` containing `'bots'` — an older server ignores an
    * unknown message rather than refusing it, so an ungated button would silently do nothing.
    */
-  addBot(tier?: string): void {
-    this.transport.send(encodeMsg({ t: 'addBot', tier }));
+  addBot(tier?: string, seat?: { alliance: Alliance; name: string }): void {
+    this.transport.send(encodeMsg({ t: 'addBot', tier, ...seat }));
   }
 
   removeBot(seat: string): void {

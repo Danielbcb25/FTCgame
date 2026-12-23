@@ -28,10 +28,10 @@ const nobody = (): HostSignals => {
 };
 
 /** `byCode` false opens a room that only `answerByHand` can bring players into */
-export async function hostP2p(game: GameId, events: LanHostEvents, byCode = true): Promise<LanHost> {
+export async function hostP2p(game: GameId, events: LanHostEvents, byCode = true, code = generateRoomCode()): Promise<LanHost> {
   const host = new LanHost(events, byCode ? () => new P2pSignals() : nobody);
   try {
-    await host.start(generateRoomCode(), { kind: 'versus', game });
+    await host.start(code, { kind: 'versus', game });
     return host;
   } catch (e) {
     host.stop();

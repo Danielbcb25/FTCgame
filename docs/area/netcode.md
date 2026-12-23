@@ -777,3 +777,17 @@ The old P2P lockstep/mesh/TURN/Supabase-lobby is DELETED. Full roadmap: `docs/ne
 - Nothing is kept or uploaded (`setTabHosting` stays false), and the host's score is trusted.
 - ⚠️ `npm run dev` cannot enter a room: StrictMode mounts the lobby twice and the transport is taken
   once. Test on `npm run build` + `npm run preview`.
+
+# A GROUP: ONE TAB, OR THE LAN SERVER, HOLDS WHAT FRIENDS SHARE (`src/net/desk.ts`, `src/lan/group.ts`)
+
+- A desk (`TournamentDesk`, `LeagueDesk`) is the state, who organises (a key) and who each player is
+  (a token). The LAN server puts it behind HTTP (`handleDesk`), a P2P group behind a data channel
+  (`answerFrame`). `ui/deskClient.ts` is the only client, and polls both the same way.
+- A group's address is `grupo-CODE`, never a room's, so a code typed in the wrong place fails.
+- The group does not play. Each match is its own room: whoever claims its code first hosts it, and the
+  rest find it taken and join (`matchRoom`).
+- ⚠️ On the LAN a tournament score comes from the server's room. In a group, and in a career
+  everywhere, the players' browsers report it, once per match seed. Trust between friends, on purpose.
+- A result nobody could take is kept in the browser and handed in when the desk answers again.
+- `Room.namedBots` lets the host name an AI driver. Only a tab or a LAN server sets it: the cloud
+  moderates every name on screen, and this one would skip that.

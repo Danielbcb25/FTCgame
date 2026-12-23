@@ -133,7 +133,7 @@ export function updateRobot(
   // motors — slow the LOCAL dp copy (driveParams() itself is untouched so the
   // 75/7/280 calibration holds) and record it for the Rapier shove.
   const intakeDraw =
-    (cmd.intake || r.autoIntake) && r.hopper.length < C.HOPPER_CAPACITY;
+    (cmd.intake || (r.autoIntake && !cmd.noAssist)) && r.hopper.length < C.HOPPER_CAPACITY;
   // flywheel: a small steady HOLD cost (being far barely matters) plus the
   // DOMINANT SPIN-UP cost of accelerating the wheel while driving away from the
   // goal — both scale with the wheel's inertia (heavy = expensive to spin up).

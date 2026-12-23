@@ -31,7 +31,7 @@ import { generateRoomCode, normalizeRoomCode, isValidRoomCode, ROOM_CODE_LENGTH 
 import { ConsoleHead } from './ConsoleHead';
 import { useEscape } from './useEscape';
 import { DISCORD_REGION } from '../net/discordActivity';
-import { serverCaps } from '../net/api';
+import { roomServerCaps } from '../net/api';
 import { announcePhysicsReady, preloadRoomPhysics } from '../net/roomPhysics';
 import { preloadRoomView } from '../net/roomView';
 import { MatchStrategy } from './MatchStrategy';
@@ -97,6 +97,11 @@ interface Props {
    * `settings.spec.teamName` instead would silently lose to a signed-in `displayName`.
    */
   initialName?: string;
+  /**
+   * AN EVENT'S MATCH: the robot, the side and the line-up were settled before this screen, so it
+   * does not offer them. The host's client seats an AI driver for every team nobody is playing.
+   */
+  lineup?: { bots: { alliance: Alliance; tier: string; name: string }[] };
 }
 
 type Phase = 'entry' | 'connecting' | 'room' | 'error';
@@ -195,6 +200,7 @@ export function Lobby({
   discordActivity = false,
   group = '',
   initialName,
+  lineup,
 }: Props) {
   const isRecord = config.kind === 'record';
   const capacity = roomCapacity(config);
@@ -276,8 +282,8 @@ export function Lobby({
   const [serverBots, setServerBots] = useState(false);
   useEffect(() => {
     let alive = true;
-    void serverCaps().then((c) => {
-      if (alive) setServerBots(c.includes('bots'));
+    void roomServerCaps().then((c) => {
+      if (alive) setServerBots((has) => has || c.includes('bots'));
     });
     return () => {
       alive = false;
@@ -383,6 +389,12 @@ export function Lobby({
 
   const me = players.find((p) => p.clientId === myId) ?? null;
   const isHost = myId !== '' && myId === hostId;
+  const botsSeated = useRef(false);
+  useEffect(() => {
+    if (!lineup || !isHost || !serverBots || phase !== 'room' || botsSeated.current) return;
+    botsSeated.current = true;
+    if (!players.some((p) => p.bot)) for (const b of lineup.bots) lobbyRef.current?.addBot(b.tier, b);
+  }, [lineup, isHost, serverBots, phase, players]);
   const allReady = players.length > 0 && players.every((p) => p.ready);
   // my active start pose must be legal for my chassis to ready up (a pose authored
   // for a different-sized robot would otherwise be silently relocated at spawn)
@@ -392,7 +404,7 @@ export function Lobby({
   const maxSaved = savedStartCap(useAds().supporter);
   // a duo record run needs BOTH drivers present before it can start (it's 2v0);
   // versus custom rooms can start with fewer (1v1, etc.)
-  const enoughPlayers = !isRecord || players.length >= capacity;
+  const enoughPlayers = (!isRecord && !lineup) || players.length >= capacity;
   const canStart = allReady && enoughPlayers && !restartPending;
 
   /**
@@ -570,6 +582,8 @@ export function Lobby({
      * screen has handed off and unmounted.
      */
     transport.onDown(() => setSlowConnect(true));
+    // a room in somebody's tab runs this same code, and no server is there to say what it can do
+    if (transport.tabHosted) setServerBots(true);
 
     lobby.on('roster', (list, host) => {
       setPlayers(list);
@@ -1322,7 +1336,7 @@ export function Lobby({
           {/* ADD A BOT (plan §6) — host only, versus only, and only when both the game and the
               deploy can do it. A record run is excluded on purpose: its replay is leaderboard
               PROOF, and a bot partner in a duo record would be a submission nobody drove. */}
-          {isHost && !isRecord && botTiers && botTiers.length > 0 && serverBots && (
+          {isHost && !lineup && !isRecord && botTiers && botTiers.length > 0 && serverBots && (
             <>
               <div className="ds-opts fill">
                 {botTiers.map((t) => (
@@ -1365,7 +1379,7 @@ export function Lobby({
 
         {!idFirst && youSection}
 
-        {!isRecord && (
+        {!isRecord && !lineup && (
           <section className="ds-sec">
             <h2>Your alliance</h2>
             <div className="ds-opts two">
@@ -1461,7 +1475,7 @@ export function Lobby({
         {/* re-pick: quick-swap a saved robot, or open the full builder. Same section,
             same order and same wording as the ranked strategy window — these are the
             two pre-match screens and a driver should not have to learn each one. */}
-        {me && (
+        {me && !lineup && (
           <section className="ds-sec">
             <h2>Your robot</h2>
             {/* WHAT YOU ARE BRINGING, said once. When it is one of your saved robots, the lit
@@ -1516,7 +1530,7 @@ export function Lobby({
           </p>
         )}
         {isHost && !enoughPlayers && (
-          <p className="ds-hint">Waiting for your partner to join with the code…</p>
+          <p className="ds-hint">{lineup ? 'Esperando os outros entrarem na partida.' : 'Waiting for your partner to join with the code…'}</p>
         )}
         {isHost && enoughPlayers && !allReady && (
           <p className="ds-hint">START unlocks when everyone is ready.</p>

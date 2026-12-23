@@ -34,7 +34,9 @@ export type TournamentRequest =
   | { k: 'leave'; player: number }
   | { k: 'start' }
   | { k: 'score'; match: number; red: number; blue: number }
-  | { k: 'undo'; match: number };
+  | { k: 'undo'; match: number }
+  /** a P2P group only: a player's browser says how the room it was in finished */
+  | { k: 'report'; room: string; run: string; score: { red: number; blue: number }; drivers: { alliance: 'red' | 'blue'; handle: string }[] };
 
 export interface TournamentReply {
   error?: string;

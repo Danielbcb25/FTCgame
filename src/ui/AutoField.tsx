@@ -8,7 +8,7 @@ import { drawBiobuzzField } from '../games/biobuzz/drawField';
 import { drawBiobuzzRobot } from '../games/biobuzz/drawRobot';
 import { drawBiobuzzBalls } from '../games/biobuzz/draw';
 import { gapAfter, insertAt } from '../games/biobuzz/auto/edit';
-import { AUTO_PLACES, roundPose, sideName, START_PLACES, startPlaceOf, startPoseOf } from '../games/biobuzz/auto/places';
+import { placesFor, roundPose, sideName, START_PLACES, startPlaceOf, startPoseOf } from '../games/biobuzz/auto/places';
 import type { AutoStep } from '../games/biobuzz/auto/program';
 import { createPoseSandbox, type PoseSandbox } from '../games/biobuzz/auto/sandbox';
 import type { AutoSimResult } from '../games/biobuzz/auto/simulate';
@@ -111,6 +111,7 @@ export function AutoField({
   const drag = useRef<{ what: 'move' | 'turn' | 'point'; dx: number; dy: number; step: number } | null>(null);
   /** the DRIVE point under the pointer, written to the program when it is let go */
   const [moving, setMoving] = useState<{ step: number; x: number; y: number } | null>(null);
+  const places = useMemo(() => placesFor(settings.spec), [settings.spec]);
   const [read, setRead] = useState({ x: 0, y: 0, deg: 0, parked: false, over: false, shot: null as PoseSandbox['shot'] });
 
   const world: World = useMemo(
@@ -389,7 +390,7 @@ export function AutoField({
               aria-label="Levar o robô para"
               value=""
               onChange={(e) => {
-                const p = AUTO_PLACES.find((q) => q.id === e.target.value);
+                const p = places.find((q) => q.id === e.target.value);
                 if (p) put({ x: p.x, y: p.y, headingDeg: ((p.deg ?? here.deg) + 360) % 360 });
                 else if (e.target.value === 'start') put(start);
                 else if (sel?.k === 'drive') put({ x: sel.x, y: sel.y, headingDeg: ((sel.deg ?? here.deg) + 360) % 360 });
@@ -400,7 +401,7 @@ export function AutoField({
               </option>
               <option value="start">Posição inicial</option>
               {sel?.k === 'drive' && <option value="step">Passo {selected! + 1}</option>}
-              {AUTO_PLACES.map((p) => (
+              {places.map((p) => (
                 <option key={p.id} value={p.id}>
                   {sideName(p.name, alliance)}
                 </option>

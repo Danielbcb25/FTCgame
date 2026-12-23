@@ -11,7 +11,7 @@ import { careerSpec, tierOf, type Career, type PlayerMatch } from './model';
  * in the seats Solo practice already has. The match a player drives and the one they ask to have
  * simulated are built from this one object.
  */
-export function careerSettings(base: GameSettings, c: Career, m: PlayerMatch, startIndex: number, startPose: StartPose | null = null): GameSettings {
+export function careerSettings(base: GameSettings, c: Pick<Career, 'team' | 'garage'>, m: PlayerMatch, startIndex: number, startPose: StartPose | null = null): GameSettings {
   const seat = (rating: number) => ({ kind: 'ai' as const, tier: tierOf(rating) });
   return {
     ...base,

@@ -7,6 +7,7 @@ import {
   type HudSnapshot,
   type IntroPlayer,
   type PerfSnapshot,
+  type RoomPlan,
   type SoloPlan,
 } from '../game';
 import { PerfHud } from './PerfHud';
@@ -264,6 +265,8 @@ interface Props {
   tutorial?: boolean;
   /** a career match or a programmed AUTO, frozen at mount like `tutorial` (`SoloPlan`, game.ts) */
   solo?: SoloPlan;
+  /** the same for a match in a room — see `RoomPlan` */
+  room?: RoomPlan;
 }
 
 export function GameView({
@@ -281,6 +284,7 @@ export function GameView({
   onBackToLobby,
   tutorial = false,
   solo,
+  room,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // BIOBUZZ 3D SEAM: the box a 3D scene mounts its own canvas into, UNDER the 2D one
@@ -477,6 +481,7 @@ export function GameView({
         // right outcome for DECODE and Chain Reaction today.
         tutorial: runTutorial ? moduleFor(settings.game).tutorial : undefined,
         solo: runTutorial ? undefined : solo,
+        room,
       });
       controllerRef.current = controller;
       /* REGISTER THE TWO CALLBACKS HERE TOO, through refs. The effects below that keep them

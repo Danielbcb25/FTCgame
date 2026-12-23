@@ -27,6 +27,7 @@ import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
+import { LAN_MODE } from './lanMode';
 import { Room, type Client } from './room';
 import { DEFAULT_ROOM_CONFIG, roomCapacity, type ClientMsg, type LiveRoom, type RoomConfig, type ServerMsg } from '../src/net/protocol';
 import { serverPhysics } from '../src/games/types';
@@ -836,7 +837,10 @@ export function startRoomWorkers(n: number): number {
 
 /** A new room: on a worker when there are workers, in-process otherwise. Same arguments as `new Room`. */
 export function createRoom(...args: RoomArgs): RoomHandle {
-  return pool ? pool.create(args) : new Room(...args);
+  if (pool) return pool.create(args);
+  const room = new Room(...args);
+  room.namedBots = LAN_MODE;
+  return room;
 }
 
 /** per-worker load for `/api/perf`, or undefined without workers */

@@ -81,6 +81,13 @@ export interface RobotCommand {
    * that both halves of an alliance already know. Protocol bit 512 — the next one past `bbRamp`. Optional; absent reads false.
    */
   bbPass?: boolean;
+  /**
+   * NO DRIVER ASSIST ACTS THIS TICK: the intake runs only on `intake`, and `fire` releases without
+   * asking whether the shot would land. A programmed AUTO sends it, so the robot does what the
+   * program says and nothing else. It rides the COMMAND, not the robot, so a server, a replay and
+   * the player's own TELEOP need no second message. BIOBUZZ only. Protocol bit 1024; absent is false.
+   */
+  noAssist?: boolean;
 }
 
 /** menu-configured driver assists */

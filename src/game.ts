@@ -491,6 +491,13 @@ export interface SoloPlan {
   onResult?: (world: World, auto: Record<Alliance, number>) => void;
 }
 
+/** what a tournament or shared-career match adds to a networked one. The match is still the room's */
+export interface RoomPlan {
+  autoDriver?: SoloPlan['autoDriver'];
+  /** the room has sent the final result. `run` tells one match of the room from its rematch */
+  onResult?: (m: { world: World; auto: Record<Alliance, number>; result: ReplayResult; run: string; drivers: { alliance: Alliance; handle: string }[] }) => void;
+}
+
 export class GameController {
   private world: World;
   private readonly input: InputManager;
@@ -572,6 +579,7 @@ export class GameController {
   onPracticeRun: ((replay: Replay, result: ReplayResult) => void) | null = null;
   /** what a career match or a programmed AUTO adds to this solo match */
   private solo: SoloPlan | null = null;
+  private room: RoomPlan | null = null;
   /** the programmed AUTO driving the local robot, rebuilt with every solo world */
   private autoSeat: ReturnType<NonNullable<SoloPlan['autoDriver']>> | null = null;
   /** each alliance's points without fouls when TELEOP began */
@@ -971,6 +979,8 @@ export class GameController {
       tutorial?: TutorialSpec;
       /** what a career match or a programmed AUTO adds to a solo match — see `SoloPlan` */
       solo?: SoloPlan;
+      /** the same for a networked match — see `RoomPlan` */
+      room?: RoomPlan;
     },
   ) {
     this.ctx = canvas.getContext('2d')!;
@@ -980,6 +990,7 @@ export class GameController {
     this.onPhysicsPending = opts?.onPhysicsPending ?? null;
     this.onSceneLoading = opts?.onSceneLoading ?? null;
     this.solo = session ? null : (opts?.solo ?? null);
+    this.room = session ? (opts?.room ?? null) : null;
     // which game this controller builds its INITIAL world for. A networked
     // session's game is authoritative (from matchStart); solo uses the setting.
     // Once running, STEP/DRAW/HUD resolve from this.world.game (this.mod).
@@ -1494,6 +1505,19 @@ export class GameController {
     return this.mqCoarse?.matches ? 'overhead' : 'driver';
   }
 
+  private reportRoom(): void {
+    const s = this.session;
+    const m = s?.getMatchResult();
+    if (!s || !m || !this.room?.onResult) return;
+    this.room.onResult({
+      world: this.world,
+      auto: this.autoPts,
+      result: m.result,
+      run: String(s.seed),
+      drivers: s.setups.map((r) => ({ alliance: r.alliance, handle: s.driverName?.(r.id) ?? '' })),
+    });
+  }
+
   private handlePhaseAudio(): void {
     const phase = this.world.match.phase;
     if (phase !== this.prevPhase) {
@@ -1540,6 +1564,7 @@ export class GameController {
         this.audio.play('match_result');
         this.harvestPracticeRun(true);
         this.solo?.onResult?.(this.world, this.autoPts);
+        this.reportRoom();
       }
     }
     if (
@@ -2247,8 +2272,11 @@ export class GameController {
         break;
       }
       const tick = lead + 1;
-      const local = localizeCommand(cmd);
-      s.sendInput(tick, cmd);
+      // the program's memory is this match's: a rematch builds a new world and `autoSeat` with it
+      if (this.world.match.phase === 'auto') this.autoSeat ??= this.room?.autoDriver?.(this.localRobotId, s.seed) ?? null;
+      const mine = this.autoSeat?.auto(this.world) ?? cmd;
+      const local = localizeCommand(mine);
+      s.sendInput(tick, mine);
       this.inputBuf.push({ tick, cmd: local });
       if (pred) {
         this.predictTick = tick;

@@ -6,7 +6,7 @@ import type { AccessGroup, BannerKind, LiveRoom, LockdownScope, SiteBanner, Staf
 import type { ReportedUser, ReportRow } from '../report';
 import type { FiledReport, Notice } from '../notices';
 import type { AssistConfig, GameId, RobotSpec } from '../types';
-import { gameServerHttpUrl, setLanFromServer } from './env';
+import { gameServerHttpUrl, lanActive, lanServerHttpUrl, setLanFromServer } from './env';
 import { getAuthToken } from '../lib/authClient';
 import { readAccountSettings, sendWithTokenRetry } from './authFetch';
 import { DISCORD_REGION } from './discordActivity';
@@ -449,6 +449,15 @@ export function serverCaps(): Promise<string[]> {
       });
   }
   return capsCache;
+}
+
+/** what the server a ROOM is on can do: the LAN one while connected to it, never the cloud's answer */
+export function roomServerCaps(): Promise<string[]> {
+  if (!lanActive()) return serverCaps();
+  return fetch(`${lanServerHttpUrl()}/api/presence`)
+    .then((r) => r.json() as Promise<Presence>)
+    .then((p) => (Array.isArray(p.caps) ? p.caps : []))
+    .catch(() => []);
 }
 
 /**

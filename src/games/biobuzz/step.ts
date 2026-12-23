@@ -160,6 +160,17 @@ function step2d(world: World, dt: number, commands: Map<number, RobotCommand>): 
  * tag at all) is byte-identical to what `biobuzzStep` always did.
  */
 export function biobuzzStep(world: World, dt: number, commands: Map<number, RobotCommand>): void {
+  // `RobotCommand.noAssist`: that robot's assists are off for this tick and back after it. Here and
+  // not at each reader, so the two pipelines and the penalties cannot disagree about it.
+  const off = world.robots.filter((r) => commands.get(r.id)?.noAssist && (r.autoIntake || r.aimAssist));
+  if (off.length === 0) return dispatch(world, dt, commands);
+  const was = off.map((r) => [r.autoIntake, r.aimAssist] as const);
+  for (const r of off) r.autoIntake = r.aimAssist = false;
+  dispatch(world, dt, commands);
+  off.forEach((r, i) => ([r.autoIntake, r.aimAssist] = was[i]));
+}
+
+function dispatch(world: World, dt: number, commands: Map<number, RobotCommand>): void {
   if (biobuzzPhysics(world) === '3d') {
     step3d(world, dt, commands);
   } else {

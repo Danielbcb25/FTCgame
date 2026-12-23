@@ -22,6 +22,12 @@ problema que já existia no dsim (commit `e049032c`); “novo” nasceu nesta ve
 | 15 | Novo | Depois de arrastar um bloco, ficava selecionado o que tomou o lugar dele. | Teste no navegador | Corrigido em `AutoSteps.tsx` |
 | 16 | Novo | O executor de testes de BIOBUZZ não esperava testes assíncronos: rodava 3 de 9 e dizia que estava tudo certo. | Contagem de checagens do ONLINE | Corrigido em `scripts/smoke-biobuzz/index.ts` |
 | 17 | Vinha do DSIM | Quem saía no meio de uma partida hospedada numa aba via “Rejoin match”, que ficava preso em “Reconnecting…”. | Partida P2P real | Corrigido em `src/ui/App.tsx`: a oferta só aparece quando existe servidor |
+| 18 | Vinha do DSIM | Em uma sala com robôs da IA a revanche nunca acontecia: ela esperava também o voto dos robôs (“0/4” com duas pessoas). | Partida de carreira real entre dois navegadores | Corrigido em `server/room.ts`; teste `rematch: an AI driver has no vote` |
+| 19 | Vinha do DSIM | Salas P2P e de um servidor LAN não ofereciam robôs da IA: a tela perguntava só ao servidor da nuvem, que esta versão não tem. | Partida de carreira real, em P2P e em LAN | Corrigido em `Lobby.tsx` e `net/api.ts` |
+| 20 | Novo | O link copiado do grupo abria a tela inicial, e o código do link se perdia antes de a tela carregar. | Teste no navegador | Corrigido em `App.tsx` e `ui/invite.ts` |
+| 21 | Novo | Quem hospedou uma partida e saiu dela não conseguia abrir de novo a sala para jogar a repetição. | Revisão do código; conferido no navegador | Corrigido em `lan/group.ts` |
+| 22 | Novo | O AUTO programado não era fiel ao programa: desviava, chegava mais perto para atirar, só soltava o tiro que entraria e ligava o coletor sozinho. | Pedido de quem usa | Corrigido: `auto/runner.ts` e `auto/moves.ts` no lugar da direção da IA. O item 9 deixou de valer: um robô empurrado depois do último passo fica onde parou |
+| 23 | Novo | Depois de começar na parede lateral, terminar no ponto LOADING ZONE encostava o robô na mesma parede, e o LEAVE não contava. | Medição dos modelos com cada robô | Corrigido em `auto/places.ts`: o ponto fica 6 polegadas para dentro |
 
 ## Limites conhecidos
 
@@ -29,6 +35,8 @@ Não são erros a corrigir, mas a partida não reproduz isto do manual:
 
 - No online P2P, duas redes que escondem os jogadores (comum em 4G e em escolas) não se conectam, porque
   não há servidor para repassar os dados. Se quem criou a sala fecha a aba, a partida acaba.
+- No torneio e na carreira em grupo P2P, quem abriu o grupo precisa estar com a página aberta para os
+  outros verem e registrarem resultados. O placar vem dos navegadores dos jogadores, sem conferência.
 - Cartões amarelo e vermelho, que dependem do árbitro.
 - G411 (reter elementos). Contar só a quantidade puniria quem pontua no GARDEN dentro da regra.
 - G403 a G406, que tratam de construção e de conduta fora do que o simulador representa.

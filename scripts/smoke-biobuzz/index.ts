@@ -14,6 +14,7 @@ import { autoProgChecks } from './autoprog';
 import { careerChecks } from './career';
 import { tournamentChecks } from './tournament';
 import { onlineChecks } from './online';
+import { leagueChecks } from './league';
 import { sponsorChecks } from './sponsor';
 import { renderChecks } from './render';
 import { tutorialChecks } from './tutorial';
@@ -87,6 +88,7 @@ const LANES: { name: string; fn: (c: Check) => void | Promise<void> }[] = [
   // runner that takes lanes
   { name: 'TOURNAMENT', fn: tournamentChecks },
   { name: 'ONLINE', fn: onlineChecks },
+  { name: 'LEAGUE', fn: leagueChecks },
   { name: 'FIELD', fn: fieldChecks },
   // Table 10-2 scoring, the Section 11 fouls, the 1:00 cue, the HUD slice. Its own lane
   // because a RULES failure and a PHYSICS failure are different mornings, and because two

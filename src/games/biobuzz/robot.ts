@@ -596,9 +596,9 @@ export function bbTurretOrigin(r: RobotState, which: 0 | 1 = 0): Vec2 {
  * wherever the turret happened to be facing. MEASURED before this existed: three passes at a
  * 102-in preset landed 34.8, 64.2 and 78.3 in short of it.
  */
-export function bbTurretOnTarget(r: RobotState, sol: { yaw: number; pitch: number }, which: 0 | 1 = 0): boolean {
+export function bbTurretOnTarget(r: RobotState, sol: { yaw: number; pitch: number }, which: 0 | 1 = 0, tol = BB_AIM_TOL): boolean {
   const h = which === 1 ? (r.bbTurret2Heading ?? r.turretHeading) : r.turretHeading;
-  return Math.abs(wrapAngle(sol.yaw - h)) < BB_AIM_TOL && Math.abs(sol.pitch - turretPitchOf(r, which)) < BB_AIM_TOL;
+  return Math.abs(wrapAngle(sol.yaw - h)) < tol && Math.abs(sol.pitch - turretPitchOf(r, which)) < tol;
 }
 
 /** the ELEVATION of turret `which` right now (rad) — 0 for a turret this build does not have. */
@@ -809,7 +809,8 @@ export function bbLaunch(world: World, r: RobotState, cmd: RobotCommand, enabled
     }
     return undefined;
   };
-  const lands = (which: number): boolean => !r.aimAssist || (shot?.lands[which] ?? false);
+  // a PASS always waits for its aim: with no assist to ask it would leave wherever the turret points
+  const lands = (which: number): boolean => (!r.aimAssist && !cmd.bbPass) || (shot?.lands[which] ?? false);
   // ARMED IF *ANY* EXIT IS. A dumper heaves the whole hopper out of exit 0, so it asks about
   // that one; a launcher with two turrets is not blocked by the one that is empty or still
   // slewing.

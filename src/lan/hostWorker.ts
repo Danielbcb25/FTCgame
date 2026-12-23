@@ -146,6 +146,7 @@ self.addEventListener('message', (e: MessageEvent) => {
         /* The host joins LAST — they are still on the LAN screen reading the code out while
            guests arrive — so the seat is claimed now or a guest gets it. See `reserveHost`. */
         room.reserveHost(HOST_SEAT);
+        room.namedBots = true;
         post({ k: 'ready' });
       },
       (e: unknown) => post({ k: 'failed', reason: e instanceof Error ? e.message : String(e) }),

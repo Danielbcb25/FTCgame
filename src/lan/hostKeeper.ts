@@ -46,6 +46,9 @@ export function takeHostedRoom(p2p = false): LanHost | null {
   return h?.live ? h : null;
 }
 
+/** the parked room, if it is live and has this code. Stays parked */
+export const hostedRoomFor = (code: string): LanHost | null => (held?.live && held.code === code ? held : null);
+
 /** is a LIVE room parked here? — for a caller that must not consume it */
 export function hostedRoomParked(): boolean {
   return held?.live === true;

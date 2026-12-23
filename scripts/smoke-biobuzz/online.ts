@@ -39,6 +39,7 @@ export async function onlineChecks(check: Check): Promise<void> {
   check('ONLINE: only a match across networks looks for a public address', /bus\.rtc \?\? rtcConfig/.test(lan) && JSON.stringify(P2P_RTC).includes('stun:') && !JSON.stringify(P2P_RTC).includes('turn:'));
   const app = readFileSync('src/ui/App.tsx', 'utf8');
   check('ONLINE: a match in somebody’s browser is never offered as "Rejoin match"', /s\.room && s\.clientId && !s\.tabHosted/.test(app) && /class DataChannelTransport implements Transport \{\s+readonly tabHosted = true/.test(lan) && /class LoopbackTransport implements Transport \{\s+readonly tabHosted = true/.test(readFileSync('src/lan/hostRuntime.ts', 'utf8')));
+  check('ONLINE: a room in somebody’s browser offers AI drivers without asking a server', /if \(transport\.tabHosted\) setServerBots\(true\)/.test(readFileSync('src/ui/Lobby.tsx', 'utf8')) && /void roomServerCaps\(\)/.test(readFileSync('src/ui/Lobby.tsx', 'utf8')));
   const hub = readFileSync('src/ui/OnlineHub.tsx', 'utf8');
   check('ONLINE: the page says who is in the middle and that players see each other’s address', /PeerJS/.test(hub) && /pode ver o seu endereço de internet/.test(hub));
 }

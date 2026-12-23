@@ -723,7 +723,14 @@ export class Room {
   //     nothing competitive may read, and a match against three bots is not playtime.
 
   /** one seated bot: a synthetic roster row plus the tier it plays at. */
-  private readonly bots: { id: string; tier: string; alliance: Alliance; startIndex: number }[] = [];
+  private readonly bots: { id: string; tier: string; alliance: Alliance; startIndex: number; name?: string }[] = [];
+  /**
+   * May the host say what a bot is called? Only where the host is among friends (a tab, a LAN server):
+   * on the cloud every name on screen has been through moderation, and this one would not have been.
+   */
+  namedBots = false;
+  /** the names of the bots on the field, by robot id */
+  private readonly botNames = new Map<number, string>();
   /** MONOTONIC, never `bots.length`. A bot id is a roster `clientId`, and the roster is keyed by
    *  it — so numbering from the array length mints a DUPLICATE the moment anybody removes a seat
    *  and adds another (remove bot-1, add ⇒ a second `bot-1-CODE`). Two rows with one id is a
@@ -758,7 +765,7 @@ export class Room {
    * one partner and two opponents rather than stacking a side — which is what "fill the empty
    * seats of the chosen format" means in a room where the format is the capacity.
    */
-  addBot(tier?: string): string | null {
+  addBot(tier?: string, seat?: { alliance?: unknown; name?: unknown }): string | null {
     const drv = this.botDriver;
     if (!drv) return 'This game has no AI drivers yet.';
     if (this.pendingMatch || this.ranked) return 'A ranked match cannot have bots in it.';
@@ -767,7 +774,8 @@ export class Room {
     if (this.seatsTaken >= roomCapacity(this.config)) return 'The room is full.';
     const red = this.sideCount('red');
     const blue = this.sideCount('blue');
-    const alliance: Alliance = red <= blue ? 'red' : 'blue';
+    const alliance: Alliance = seat?.alliance === 'red' || seat?.alliance === 'blue' ? seat.alliance : red <= blue ? 'red' : 'blue';
+    const name = this.namedBots && typeof seat?.name === 'string' ? seat.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
     const anchors = simModuleFor(this.game).startPoseCount;
     // the first anchor nobody on that alliance has claimed; past the anchors it wraps, exactly
     // as `startMatch` de-conflicts a human roster (the solver pushes an overlap apart)
@@ -781,7 +789,7 @@ export class Room {
         break;
       }
     }
-    this.bots.push({ id: `bot-${++this.botSeq}-${this.code}`, tier: drv.coerceTier(tier), alliance, startIndex });
+    this.bots.push({ id: `bot-${++this.botSeq}-${this.code}`, tier: drv.coerceTier(tier), alliance, startIndex, ...(name ? { name } : {}) });
     this.botsEverSeated = true;
     this.broadcastRoster();
     return null;
@@ -807,19 +815,19 @@ export class Room {
   /** the roster row a bot seat is broadcast as — a `LobbyPlayer` like any other, with `bot`
    *  naming its tier. Rebuilt per broadcast rather than stored, so a spec/assist default
    *  changing under it is never stale. */
-  private botPlayer(b: { id: string; tier: string; alliance: Alliance; startIndex: number }): LobbyPlayer {
+  private botPlayer(b: { id: string; tier: string; alliance: Alliance; startIndex: number; name?: string }): LobbyPlayer {
     return {
       clientId: b.id,
       // NAMED FOR WHAT IT IS, in the roster and in the match. `spec.name` is what the in-match
       // label and the results screen print, so a bot that borrowed a human-looking default name
       // would be indistinguishable from a driver who left.
-      name: `${b.tier} bot`,
+      name: b.name ?? `${b.tier} bot`,
       teamName: 'AI',
       teamNumber: 0,
       alliance: b.alliance,
       startIndex: b.startIndex,
       ready: true, // a bot is never not ready; START must not wait on one
-      spec: { ...DEFAULT_SPEC, name: `${b.tier} bot`, teamName: 'AI', teamNumber: 0 },
+      spec: { ...DEFAULT_SPEC, name: b.name ?? `${b.tier} bot`, teamName: 'AI', teamNumber: 0 },
       assists: { ...DEFAULT_ASSISTS },
       bot: b.tier,
     };
@@ -853,7 +861,7 @@ export class Room {
     // A BOT IS A DRIVER, named as its roster row is. `botPlayer` builds the same string, but
     // off `bots` — the LOBBY list, keyed by seat id and carrying no robot id. `botTiers` is the
     // seating `startMatch` actually laid out, so it is the only one that can answer this.
-    for (const [rid, tier] of this.botTiers) out.push({ robotId: rid, name: `${tier} bot` });
+    for (const [rid, tier] of this.botTiers) out.push({ robotId: rid, name: this.botNames.get(rid) ?? `${tier} bot` });
     return out.sort((a, b) => a.robotId - b.robotId);
   }
 
@@ -1356,7 +1364,7 @@ export class Room {
       }))
       .concat(
         this.bots.map((b) => ({
-          name: `${b.tier} bot`,
+          name: b.name ?? `${b.tier} bot`,
           teamName: 'AI' as string | undefined,
           teamNumber: undefined,
           alliance: b.alliance,
@@ -1989,7 +1997,7 @@ export class Room {
         // HOST ONLY, like `start` and `lobby`: the roster is shared state and one guest must
         // not seat an AI into everybody else's match.
         if (id !== this.hostId) break;
-        const err = this.addBot(typeof msg.tier === 'string' ? msg.tier : undefined);
+        const err = this.addBot(typeof msg.tier === 'string' ? msg.tier : undefined, msg);
         if (err) c.send({ t: 'error', message: err });
         break;
       }
@@ -2172,6 +2180,7 @@ export class Room {
       ...[...this.clients.values()].map((c) => ({ key: c.id, player: c.player, tier: null })),
       ...this.bots.map((b) => ({ key: b.id, player: this.botPlayer(b), tier: b.tier })),
     ];
+    this.botNames.clear();
     const used: Record<Alliance, Set<number>> = { red: new Set(), blue: new Set() };
     const anchors = simModuleFor(this.game).startPoseCount;
     const setups: RobotSetup[] = [];
@@ -2202,10 +2211,13 @@ export class Room {
         si = (si + 1) % anchors;
       }
       used[alliance].add(si);
+      const named = c.tier === null ? undefined : this.bots.find((b) => b.id === c.key)?.name;
+      if (named) this.botNames.set(i, named);
+      const spec = (c.tier !== null ? drv?.build?.({ seed, robotId: i, tier: c.tier, alliance }) : undefined) ?? c.player.spec;
       setups.push({
         id: i,
         alliance,
-        spec: (c.tier !== null ? drv?.build?.({ seed, robotId: i, tier: c.tier, alliance }) : undefined) ?? c.player.spec,
+        spec: named ? { ...spec, name: named, teamName: named } : spec,
         assists: c.player.assists,
         startIndex: si,
         // a custom pose overrides the de-conflicted startIndex; createWorld snaps
@@ -3314,7 +3326,8 @@ export class Room {
      * a recycle, where the connected count is the only answer there is (and a one-driver record
      * room must keep reporting 1, or the client grows a 1/1 ballot where it shows a button).
      */
-    const need = Math.max(ids.length, this.matchSetups.length);
+    // an AI driver is always here and has no vote: counted, a room with one could never agree
+    const need = Math.max(ids.length, this.matchSetups.length - this.botTiers.size);
     for (const c of this.clients.values()) {
       c.send({ t: 'rematch', votes, need, you: this.rematchVotes.has(c.id) });
     }
@@ -3350,7 +3363,7 @@ export class Room {
       const rid = this.robotOf.get(c.id);
       if (rid !== undefined) held.add(rid);
     }
-    return this.matchSetups.every((s) => held.has(s.id));
+    return this.matchSetups.every((s) => held.has(s.id) || this.botTiers.has(s.id));
   }
 
   private maybeRematch(): void {

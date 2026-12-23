@@ -1,4 +1,4 @@
-<!-- governs: src/games/biobuzz/**, src/career/**, src/tournament/**, scripts/smoke-biobuzz/** -->
+<!-- governs: src/games/biobuzz/**, src/career/**, src/league/**, src/tournament/**, scripts/smoke-biobuzz/** -->
 # GAME: BIOBUZZ
 
 > **Status 2026-09-17:** the placeholder wording below predates kickoff; the 2D game is a full scored
@@ -1695,20 +1695,31 @@ penalties." Both per-robot latches are gone from `penalties.ts`.
 
 # PROGRAMMED AUTO, CAREER AND LAN TOURNAMENTS (`auto/`, `src/career/`, `src/tournament/`)
 
-- `auto/program.ts` is the language, `auto/runner.ts` turns a program into commands through the AI's
-  own goal driver, `auto/simulate.ts` is the editor's preview. Programs are written in the BLUE
-  frame; red runs them rotated 180°.
+- `auto/program.ts` is the language, `auto/runner.ts` runs its steps with the moves of `auto/moves.ts`,
+  `auto/simulate.ts` is the editor's preview. Programs are written in the BLUE frame; red runs them
+  rotated 180°.
+- **THE ROBOT DOES THE STEPS AND NOTHING ELSE** (owner, 2026-12-23: faithful, "even if it means missing").
+  A drive is a straight line, `atirar` aims at `bbAimTarget` (this side's CELL where it is when UP) and
+  throws from where the robot stands, and nothing collects, parks or routes by itself. Do not put the
+  AI's driving back under it. `RobotCommand.noAssist` keeps the player's auto intake and aim gate off
+  for those ticks; `biobuzzStep` applies it, so 2D and 3D cannot differ.
+- `auto/hardware.ts` `robotCan` says which mechanism steps a build has. The palette, the command list,
+  the FLOWER places (`placesFor`) and the runner (`ausente`) all ask it.
 - A runner is a command source like a bot: it reads the world and never writes it.
-- A program whose last step is `estacionar` keeps that goal to the buzzer, because PARK is assessed
-  at the end of AUTO and a partner can push a finished robot out.
+- Removed commands (`coletar`, `estacionar`, `estacionar_faltando`) are rewritten when a saved program
+  loads (`coerceProgram`): parking becomes the drive it was, the others a comment.
 - `src/career/` is plain JSON and pure functions. The player's own matches run in the real sim;
   the others are drawn from `matchTable.ts`, which `scripts/careertable.ts` measures in the real
   sim. Rebuild that table after a change that moves scores.
 - `auto/places.ts` names the places and starts, `auto/edit.ts` moves blocks (a repeat and its end are
   one block), `auto/sandbox.ts` is the robot you drive to find a position. A program's `startPose` is
   BLUE and is seated for the chassis when used, so it stays legal on another robot.
-- `src/tournament/model.ts` is the bracket: one pure `act()`, run by the LAN server
-  (`server/tournament.ts`, `/api/tournament`) and by the browser when there is none.
+- An event (`career/model.ts`) holds `humans` people in teams 0..humans-1; absent is the solo career's
+  one. ⚠️ The solo career's random order must not move: a saved season would change its future.
+- `src/league/model.ts` is the career with friends: the same events, nobody knocked out, ranked by
+  advancement points. A match with one person is played on their device, with more it is a room.
+- `src/tournament/model.ts` is the bracket: one pure `act()`. Who holds a shared tournament or career
+  is in `docs/area/netcode.md`, "A GROUP".
 - ⚠️ The LAN route lists rooms WITH their codes. It exists only when `LAN_MODE` is on; never serve it
   from the cloud server.
 - ⚠️ A server room's code is LOWER case and a bracket's is upper. Compare through `report`/`roomOf`.

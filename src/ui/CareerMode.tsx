@@ -1,59 +1,59 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { GameSettings, SoloPlan } from '../game';
-import { parseProgram } from '../games/biobuzz/auto/program';
-import { matchLineOf, type MatchLine } from '../career/headless';
-import { careerNames, careerSettings, simulateCareerMatch } from '../career/play';
 import {
   answerOffer,
   buyUpgrade,
   CAREER_NAME_MAX,
-  eligible,
-  careerSpec,
   enterEvent,
   EVENTS,
   leaveEvent,
-  matchName,
-  membersOf,
   newCareer,
   newSeason,
-  nextUpgrade,
   pickPartner,
   PLAYER,
   playerMatch,
-  playerPicks,
-  PREP,
   prepare,
-  ranking,
-  rankPoints,
   recordMatch,
-  UPGRADES,
   type Career,
   type CareerEvent,
-  type PrepAction,
-  type Team,
 } from '../career/model';
-import { autoDriverFor, withProgramStart } from './autoPlan';
-import { loadAutos } from './autoStore';
+import { lanActive } from '../net/env';
+import { savedGroup } from '../lan/group';
+import { AdvanceTable, AutoPicker, Awards, Bracket, MatchCard, money, MyMatches, Ranking, SelectionPanel, Shop } from './careerParts';
 import { loadCareer, saveCareer } from './careerStore';
+import { INVITED_GROUP } from './invite';
+import { LeagueCareer } from './LeagueCareer';
+import type { LanJoin } from './LanHub';
 
 /**
  * CAREER MODE — the screens around the matches. The season is `src/career/model.ts`; the matches
  * are dsim's own, played (`onPlay`) or stepped headless (`simulateCareerMatch`) from one line-up.
  */
 
-const money = (n: number): string => `$ ${n.toLocaleString('pt-BR')}`;
-const dec = (n: number, d = 1): string => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const teamText = (t: Team): string => `${t.number} ${t.name}`;
+/** alone, or with friends: two careers that do not share anything */
+export function CareerMode({ onJoin, displayName, ...p }: SoloProps & { onJoin: (j: LanJoin) => void; displayName?: string | null }) {
+  const [friends, setFriends] = useState(() => lanActive() || INVITED_GROUP !== '' || savedGroup()?.closed === false);
+  return (
+    <>
+      <div className="ds-segs ds-career-kind" role="group" aria-label="Tipo de carreira">
+        {[false, true].map((f) => (
+          <button key={String(f)} type="button" className={`ds-seg${friends === f ? ' on' : ''}`} aria-pressed={friends === f} onClick={() => setFriends(f)}>
+            {f ? 'Com amigos' : 'Sozinho'}
+          </button>
+        ))}
+      </div>
+      {friends ? <LeagueCareer {...p} onJoin={onJoin} displayName={displayName} /> : <SoloCareer {...p} />}
+    </>
+  );
+}
 
-export function CareerMode({
-  settings,
-  onPlay,
-  onAutonomous,
-}: {
+interface SoloProps {
   settings: GameSettings;
   onPlay: (run: { settings: GameSettings; plan: SoloPlan }) => void;
   onAutonomous: () => void;
-}) {
+}
+
+function SoloCareer({ settings, onPlay, onAutonomous }: SoloProps) {
   const [career, setCareer] = useState<Career | null>(loadCareer);
   const [saveFailed, setSaveFailed] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -65,6 +65,7 @@ export function CareerMode({
   if (!career) return <NewTeam onStart={(name, number) => commit(newCareer(name, number, Date.now() | 0))} />;
 
   const e = career.event;
+  const m = playerMatch(career);
   const where = e ? EVENTS[e.def].name : career.next !== null ? 'Oficina' : 'encerrada';
   return (
     <>
@@ -82,8 +83,25 @@ export function CareerMode({
 
       {!e && career.next !== null && <Workshop career={career} commit={commit} onAutonomous={onAutonomous} />}
       {!e && career.next === null && <SeasonOver career={career} commit={commit} />}
-      {e && e.phase !== 'done' && <NextMatch career={career} settings={settings} commit={commit} onPlay={onPlay} />}
-      {e && e.phase === 'selection' && <SelectionPanel career={career} e={e} commit={commit} />}
+      {e && m && (
+        <MatchCard
+          e={e}
+          m={m}
+          robot={career}
+          autoId={career.autoId}
+          seed={career.rng}
+          settings={settings}
+          onPlay={onPlay}
+          onLine={(line, played) => {
+            if (!played) return commit(recordMatch(career, line));
+            // against the save, not this closure: the screen is unmounted while the match runs
+            const now = loadCareer() ?? career;
+            const pm = playerMatch(now);
+            if (pm && pm.kind === m.kind && pm.index === m.index && pm.replayOf === m.replayOf) saveCareer(recordMatch(now, line));
+          }}
+        />
+      )}
+      {e && e.phase === 'selection' && <SelectionPanel e={e} onPick={(t) => commit(pickPartner(career, t))} onAnswer={(yes) => commit(answerOffer(career, yes))} />}
       {e && e.phase === 'done' && <EventOver career={career} e={e} commit={commit} />}
       {e && e.selection && e.bracket.length > 0 && <Bracket e={e} />}
       {e && <Ranking e={e} />}
@@ -175,9 +193,6 @@ function NewTeam({ onStart }: { onStart: (name: string, number: number) => void 
 
 function Workshop({ career, commit, onAutonomous }: { career: Career; commit: (c: Career) => void; onAutonomous: () => void }) {
   const def = EVENTS[career.next!];
-  const [programs] = useState(() => loadAutos().programs);
-  const chosen = programs.find((p) => p.id === career.autoId) ?? null;
-  const broken = !!chosen && parseProgram(chosen.code).errors.length > 0;
   return (
     <>
       <section className="ds-panel">
@@ -190,388 +205,16 @@ function Workshop({ career, commit, onAutonomous }: { career: Career; commit: (c
             {def.spots > 0 ? `As ${def.spots} com mais pontos de avanço seguem na temporada.` : 'É o último evento da temporada.'}
           </p>
           <div className="ds-field-row">
-            <label className="ds-field grow">
-              <span className="cap">Programa do AUTO</span>
-              <select className="ds-select" value={chosen?.id ?? ''} onChange={(ev) => commit({ ...career, autoId: ev.target.value || null })}>
-                <option value="">Nenhum (você dirige no AUTO)</option>
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || 'Sem nome'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="ds-btn ghost" onClick={onAutonomous}>
-              Programar autônomo
-            </button>
+            <AutoPicker autoId={career.autoId} onPick={(autoId) => commit({ ...career, autoId })} onAutonomous={onAutonomous} />
             <button className="ds-btn primary" onClick={() => commit(enterEvent(career))}>
               Entrar no evento
             </button>
           </div>
-          {broken && <p className="ds-hint err">Este programa tem erros e não vai rodar. Corrija-o em Programar autônomo.</p>}
         </div>
       </section>
 
-      <section className="ds-panel">
-        <div className="ds-panel-h">
-          <h2 className="ds-panel-title">Preparação</h2>
-          <span className="ds-chip">Ações: {career.prep}</span>
-        </div>
-        <div className="ds-panel-body stack">
-          <div className="ds-field-row">
-            {(Object.keys(PREP) as PrepAction[]).map((a) => (
-              <button key={a} className="ds-btn" disabled={career.prep === 0} onClick={() => commit(prepare(career, a))}>
-                {PREP[a].label} ({[PREP[a].money ? `+${money(PREP[a].money)}` : '', PREP[a].judge ? `+${PREP[a].judge} com os juízes` : ''].filter(Boolean).join(', ')})
-              </button>
-            ))}
-          </div>
-          <p className="ds-hint">Avaliação dos juízes: {career.judge} de 100. Ela pesa nos prêmios Inspire e Think.</p>
-        </div>
-      </section>
-
-      <section className="ds-panel">
-        <div className="ds-panel-h">
-          <h2 className="ds-panel-title">Oficina</h2>
-          <span className="ds-chip">{money(career.money)}</span>
-        </div>
-        <div className="ds-table-scroll">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>Peça</th>
-                <th>Atual</th>
-                <th className="r">Melhoria</th>
-              </tr>
-            </thead>
-            <tbody>
-              {UPGRADES.map((u) => {
-                const up = nextUpgrade(career, u.key);
-                return (
-                  <tr key={u.key}>
-                    <td>{u.label}</td>
-                    <td>{u.levels[career.garage[u.key]].name}</td>
-                    <td className="r">
-                      {up ? (
-                        <button className="ds-btn small" disabled={up.cost > career.money} onClick={() => commit(buyUpgrade(career, u.key))}>
-                          {up.name}: {money(up.cost)}
-                        </button>
-                      ) : (
-                        'Completo'
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Shop team={career} onPrep={(a) => commit(prepare(career, a))} onBuy={(k) => commit(buyUpgrade(career, k))} />
     </>
-  );
-}
-
-function NextMatch({
-  career,
-  settings,
-  commit,
-  onPlay,
-}: {
-  career: Career;
-  settings: GameSettings;
-  commit: (c: Career) => void;
-  onPlay: (run: { settings: GameSettings; plan: SoloPlan }) => void;
-}) {
-  const m = playerMatch(career);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const runId = useRef(0);
-  useEffect(() => () => void runId.current++, []);
-  if (!m) return null;
-
-  const program = loadAutos().programs.find((p) => p.id === career.autoId) ?? null;
-  const autoDriver = autoDriverFor(program) ?? undefined;
-  // the player's own anchor, unless the program brings its start; seated for the career robot
-  const own = { startIndex: settings.startIndex, startPose: null, spec: careerSpec(career) };
-  const start = autoDriver && program ? withProgramStart(own, program) : own;
-  const s = careerSettings(settings, career, m, start.startIndex, start.startPose);
-
-  const play = (): void =>
-    onPlay({
-      settings: s,
-      plan: {
-        autoDriver,
-        names: careerNames(m),
-        // against the save, not this closure: the screen is unmounted while the match runs
-        onResult: (world, auto) => {
-          const now = loadCareer() ?? career;
-          const pm = playerMatch(now);
-          if (pm && pm.kind === m.kind && pm.index === m.index && pm.replayOf === m.replayOf) saveCareer(recordMatch(now, matchLineOf(world, auto)));
-        },
-      },
-    });
-
-  const simulate = async (): Promise<void> => {
-    const mine = ++runId.current;
-    setError(null);
-    setProgress(0);
-    try {
-      const seed = (career.rng ^ Math.imul(m.index + 1, 0x9e3779b1) ^ m.replayOf) >>> 0;
-      const steps = autoDriver && program ? parseProgram(program.code).steps : null;
-      const match = simulateCareerMatch(s, steps, seed);
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 0));
-        if (runId.current !== mine) return;
-        const until = performance.now() + 40;
-        let done = false;
-        while (!done && performance.now() < until) done = match.advance(4);
-        setProgress(match.progress);
-        if (done) break;
-      }
-      setProgress(null);
-      commit(recordMatch(career, match.result()));
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('career match simulation failed', err);
-      if (runId.current !== mine) return;
-      setProgress(null);
-      setError('Não foi possível simular a partida. Tente jogar esta.');
-    }
-  };
-  const cancel = (): void => {
-    runId.current++;
-    setProgress(null);
-  };
-
-  const mine = <Side label={m.alliance === 'red' ? 'Vermelha' : 'Azul'} color={m.alliance} teams={[career.event!.teams[PLAYER], m.partner]} />;
-  const theirs = <Side label={m.alliance === 'red' ? 'Azul' : 'Vermelha'} color={m.alliance === 'red' ? 'blue' : 'red'} teams={m.opponents} />;
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Próxima partida: {m.label}</h2>
-        {m.replayOf > 0 && <span className="ds-chip">Repetição por empate</span>}
-      </div>
-      <div className="ds-panel-body stack">
-        <div className="ds-career-sides">
-          {mine}
-          {theirs}
-        </div>
-        <p className="ds-hint">
-          {autoDriver ? `AUTO: ${program!.name}.` : 'AUTO sem programa: você dirige.'} Sair ou reiniciar antes do fim não registra resultado.
-        </p>
-        <div className="ds-field-row">
-          <span className="grow ds-hint" role="status">
-            {error ?? (progress !== null ? `Simulando a partida… ${Math.round(progress * 100)}%` : '')}
-          </span>
-          {progress !== null ? (
-            <button className="ds-btn" onClick={cancel}>
-              Cancelar
-            </button>
-          ) : (
-            <>
-              <button className="ds-btn ghost" onClick={() => void simulate()}>
-                Simular
-              </button>
-              <button className="ds-btn primary" onClick={play}>
-                Jogar
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Side({ label, color, teams }: { label: string; color: 'red' | 'blue'; teams: readonly Team[] }) {
-  return (
-    <div className="ds-career-side">
-      <span className={`ds-chip ${color}`}>{label}</span>
-      {teams.map((t, i) => (
-        <span key={i}>
-          {teamText(t)}
-          {t.id === PLAYER ? ' (você)' : `, nível ${t.rating}`}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function SelectionPanel({ career, e, commit }: { career: Career; e: CareerEvent; commit: (c: Career) => void }) {
-  const s = e.selection!;
-  const picking = playerPicks(e);
-  const rows = eligible(e);
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Seleção de alianças</h2>
-      </div>
-      <div className="ds-panel-body stack">
-        {s.leads.map((lead, i) => (
-          <p key={i}>
-            Aliança {i + 1}: {teamText(e.teams[lead])}
-            {s.picks[i] != null ? ` e ${teamText(e.teams[s.picks[i]!])}` : ''}
-          </p>
-        ))}
-        {s.offer !== null && (
-          <div className="ds-field-row">
-            <span className="grow">
-              {teamText(e.teams[s.leads[s.offer]])} convida você para a aliança {s.offer + 1}. Quem recusa não pode ser convidado de novo.
-            </span>
-            <button className="ds-btn ghost" onClick={() => commit(answerOffer(career, false))}>
-              Recusar
-            </button>
-            <button className="ds-btn primary" onClick={() => commit(answerOffer(career, true))}>
-              Aceitar
-            </button>
-          </div>
-        )}
-      </div>
-      {picking && (
-        <div className="ds-table-scroll">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Equipe</th>
-                <th className="r">Média</th>
-                <th className="r">Nível</th>
-                <th className="r">Convite</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.team}>
-                  <td className="rk">{r.rank}</td>
-                  <td>{teamText(e.teams[r.team])}</td>
-                  <td className="num">{dec(r.pts)}</td>
-                  <td className="num">{e.teams[r.team].rating}</td>
-                  <td className="r">
-                    <button className="ds-btn small" onClick={() => commit(pickPartner(career, r.team))}>
-                      Convidar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Ranking({ e }: { e: CareerEvent }) {
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Classificação</h2>
-      </div>
-      <div className="ds-table-scroll">
-        <table className="ds-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Equipe</th>
-              <th className="r">RP médio</th>
-              <th className="r">Pontos</th>
-              <th className="r">TIPS</th>
-              <th className="r">AUTO</th>
-              <th className="r">V-D-E</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranking(e).map((r) => (
-              <tr key={r.team} className={r.team === PLAYER ? 'you' : undefined}>
-                <td className="rk">{r.rank}</td>
-                <td>{teamText(e.teams[r.team])}</td>
-                <td className="num">{dec(r.rs, 2)}</td>
-                <td className="num">{dec(r.pts)}</td>
-                <td className="num">{dec(r.tips)}</td>
-                <td className="num">{dec(r.auto)}</td>
-                <td className="num">
-                  {r.w}-{r.l}-{r.t}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-const scoreText = (l: MatchLine): string => `${l.red.total} a ${l.blue.total}`;
-
-function MyMatches({ e }: { e: CareerEvent }) {
-  const mine = e.quals.map((m, i) => ({ m, i })).filter(({ m }) => m.red.includes(PLAYER) || m.blue.includes(PLAYER));
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Suas classificatórias</h2>
-      </div>
-      <div className="ds-table-scroll">
-        <table className="ds-table">
-          <thead>
-            <tr>
-              <th>Partida</th>
-              <th>Vermelha</th>
-              <th>Azul</th>
-              <th className="r">Placar</th>
-              <th className="r">RP</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mine.map(({ m, i }) => {
-              const a = m.red.includes(PLAYER) ? 'red' : 'blue';
-              return (
-                <tr key={i}>
-                  <td className="num">{i + 1}</td>
-                  <td>{m.red.map((t) => e.teams[t].number).join(' e ')}</td>
-                  <td>{m.blue.map((t) => e.teams[t].number).join(' e ')}</td>
-                  <td className="num">{m.line ? scoreText(m.line) : 'A jogar'}</td>
-                  <td className="num">{m.line ? rankPoints(m.line, a) : ''}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-function Bracket({ e }: { e: CareerEvent }) {
-  const name = (seed: number | null): string => (seed === null ? 'A definir' : `${seed + 1}: ${membersOf(e, seed).map((t) => e.teams[t].number).join(' e ')}`);
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Eliminatória dupla</h2>
-      </div>
-      <div className="ds-table-scroll">
-        <table className="ds-table">
-          <thead>
-            <tr>
-              <th>Partida</th>
-              <th>Vermelha</th>
-              <th>Azul</th>
-              <th className="r">Placar</th>
-              <th>Vencedora</th>
-            </tr>
-          </thead>
-          <tbody>
-            {e.bracket.map((m, i) => (
-              <tr key={i} className={[m.redA, m.blueA].some((s) => s !== null && membersOf(e, s).includes(PLAYER)) ? 'you' : undefined}>
-                <td>{matchName(e, i)}</td>
-                <td>{name(m.redA)}</td>
-                <td>{name(m.blueA)}</td>
-                <td className="num">{m.line ? scoreText(m.line) : ''}</td>
-                <td>{m.winner !== null ? `Aliança ${m.winner + 1}` : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 
@@ -596,11 +239,7 @@ function EventOver({ career, e, commit }: { career: Career; e: CareerEvent; comm
       </div>
       <div className="ds-panel-body stack">
         <p>{verdict}</p>
-        {e.awards.map((a, i) => (
-          <p key={i} className="ds-hint">
-            {a.award} Award, {a.place}º lugar: {teamText(e.teams[a.team])}
-          </p>
-        ))}
+        <Awards e={e} />
         <div className="ds-field-row">
           <span className="grow" />
           <button className="ds-btn primary" onClick={() => commit(leaveEvent(career))}>
@@ -608,36 +247,7 @@ function EventOver({ career, e, commit }: { career: Career; e: CareerEvent; comm
           </button>
         </div>
       </div>
-      <div className="ds-table-scroll">
-        <table className="ds-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Equipe</th>
-              <th className="r">Classif.</th>
-              <th className="r">Aliança</th>
-              <th className="r">Playoff</th>
-              <th className="r">Prêmios</th>
-              <th className="r">Total</th>
-              {def.spots > 0 && <th>Avança</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {e.advance.map((r, i) => (
-              <tr key={r.team} className={r.team === PLAYER ? 'you' : undefined}>
-                <td className="rk">{i + 1}</td>
-                <td>{teamText(e.teams[r.team])}</td>
-                <td className="num">{r.qual}</td>
-                <td className="num">{r.alliance}</td>
-                <td className="num">{r.playoff}</td>
-                <td className="num">{r.awards}</td>
-                <td className="sc">{r.total}</td>
-                {def.spots > 0 && <td>{r.advanced ? 'Sim' : ''}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdvanceTable e={e} />
     </section>
   );
 }

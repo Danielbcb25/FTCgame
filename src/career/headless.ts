@@ -72,7 +72,7 @@ export function createHeadlessMatch(seats: readonly HeadlessSeat[], seed: number
   const world = BIOBUZZ_SIM.createWorld('match', seed, seats.map((s) => s.setup), undefined, physics);
   startMatch(world);
   const bots = seats.map((s) => BIOBUZZ_SIM.bot!.create(world, s.setup.id, s.tier, (seed ^ ((s.setup.id + 1) * 0x9e3779b1)) >>> 0));
-  const autos: (AutoRunner | null)[] = seats.map((s) => (s.auto ? createAutoRunner(s.setup.id, s.auto, seed) : null));
+  const autos: (AutoRunner | null)[] = seats.map((s) => (s.auto ? createAutoRunner(s.setup.id, s.auto) : null));
   const settle = newSettleClock();
   let auto: Record<Alliance, number> | null = null;
   let ticks = 0;

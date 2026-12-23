@@ -1,3 +1,21 @@
+# HANDOFF — 2026-12-23e (fork: the programmed AUTO does only its steps)
+
+**State: everything passes (shared 2999, biobuzz 5349, mm 234, workers 83, build, audits) except 8 PERF time budgets, which a220a0f also misses (8 and 9 of 11) on this machine the same hour.** On `main`, with 2026-12-23d.
+
+- **Owner:** faithful to the steps even if it misses; `atirar` aims only at this side's CELL; no automatic parking or collecting; blocks for extra mechanisms only when the robot has them.
+- **Done:** own drive control (`auto/moves.ts`) instead of the AI's; `RobotCommand.noAssist` (protocol bit 1024); mechanism steps and FLOWER places per build (`auto/hardware.ts`, `placesFor`); saved programs rewritten on load. `ai/policy.ts` and `ai/index.ts` are upstream's again.
+- **Gotcha:** the tipped HIVE counts about 3.5 s after the shot, so `pedir_nectar()` right after `atirar()` finds nothing owed.
+- **Gotcha:** an older server ignores bit 1024: the program still drives, with the player's own assists on.
+
+# HANDOFF — 2026-12-23d (fork: P2P tournaments, career with friends)
+
+**State: everything passes except the PERF lane's 7 time budgets, which this machine misses today.** a220a0f, measured alternately four times on the same machine, misses them by the same amount (FULL reconcile about 20 ms for both, budget 8). No file in `src/sim` or `src/games` changed. Re-run `--lane PERF` before trusting them. Not played between two networks yet.
+
+- **One desk, two homes:** `net/desk.ts` holds a shared tournament (`tournament/desk.ts`) or career (`league/desk.ts`). The LAN server serves them over HTTP (`/api/tournament`, `/api/league`); a P2P group serves them from the tab that opened it (`lan/group.ts`). `ui/deskClient.ts` asks whichever there is.
+- **Career with friends:** `/biobuzz/season`, tab "Com amigos" (`ui/LeagueCareer.tsx`, rules in `src/league/model.ts`). The solo career keeps its own save and the same random order as before.
+- **Networked matches:** `RoomPlan` (`game.ts`) gives a room match a programmed AUTO and a result callback; the Lobby's `lineup` hides robot and side, and seats named AI drivers.
+- **Gotcha:** the LAN career file is `~/.ftcgame-carreira-lan.json` and does not expire; the tournament's still does.
+
 # HANDOFF — 2026-12-23c (fork: online P2P, FTCgame name and logo)
 
 **State: green, on `main`.** Results: `ERROS.md`.

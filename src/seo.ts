@@ -87,8 +87,8 @@ const ROUTE_META: Record<string, RouteMeta> = {
     description: 'Jogue FTC com amigos em redes diferentes, sem servidor e sem conta: a sala roda no navegador de quem cria.',
   },
   tournament: {
-    title: 'Partidas e torneios em LAN',
-    description: 'Organize partidas e torneios de FTC na sua rede: todos contra todos, mata-mata ou alianças 2 contra 2.',
+    title: 'Partidas e torneios em LAN ou P2P',
+    description: 'Organize torneios de FTC na sua rede ou pela internet, sem servidor: todos contra todos, mata-mata ou alianças 2 contra 2.',
   },
   lan: {
     title: 'LAN play',

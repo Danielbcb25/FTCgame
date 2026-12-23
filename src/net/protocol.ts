@@ -79,6 +79,9 @@ const BTN_BBRAMP = 256;
 // new client NOTHING against an old server: the packet is accepted, the bit is simply
 // ignored by a step that has no pass in it.
 const BTN_BBPASS = 512;
+// a programmed AUTO's "no driver assist this tick" (`RobotCommand.noAssist`). An older server ignores
+// it, and its robot keeps its own assists.
+const BTN_NOASSIST = 1024;
 /** the widest `buttons` an honest sender can produce — every bit above is refused. */
 const BUTTONS_MAX = 0xffff;
 
@@ -97,7 +100,8 @@ export function quantizeCommand(c: RobotCommand): QCommand {
       (c.bbPlace ? BTN_BBPLACE : 0) |
       (c.bbNectar ? BTN_BBNECTAR : 0) |
       (c.bbRamp ? BTN_BBRAMP : 0) |
-      (c.bbPass ? BTN_BBPASS : 0),
+      (c.bbPass ? BTN_BBPASS : 0) |
+      (c.noAssist ? BTN_NOASSIST : 0),
     ld: Math.round(clamp(c.leftDrive ?? 0, -1, 1) * 127),
     rd: Math.round(clamp(c.rightDrive ?? 0, -1, 1) * 127),
   };
@@ -162,6 +166,7 @@ export function dequantizeCommand(q: QCommand): RobotCommand {
     bbNectar: (q.buttons & BTN_BBNECTAR) !== 0,
     bbRamp: (q.buttons & BTN_BBRAMP) !== 0,
     bbPass: (q.buttons & BTN_BBPASS) !== 0,
+    noAssist: (q.buttons & BTN_NOASSIST) !== 0,
   };
 }
 
@@ -701,7 +706,7 @@ export type ClientMsg =
    * unknown folds to that driver's `defaultTier`, server-side, because a tier list is a
    * property of the game module and not of the client that names one.
    */
-  | { t: 'addBot'; tier?: string }
+  | { t: 'addBot'; tier?: string; /** the side; absent is the emptier one */ alliance?: Alliance; /** read only by a tab-hosted or LAN room (`Room.namedBots`) */ name?: string }
   /** HOST ONLY: remove the bot seat with this roster `clientId` (the synthetic id the server
    *  minted for it and put in the roster). */
   | { t: 'removeBot'; seat: string }

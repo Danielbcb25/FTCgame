@@ -56,8 +56,10 @@ export interface Selection {
   leads: number[];
   picks: (number | null)[];
   declined: number[];
-  /** the alliance that has invited the player and is waiting for an answer */
+  /** the alliance whose invitation a person has to answer */
   offer: number | null;
+  /** the team invited; absent in the solo career, where it can only be the player */
+  to?: number;
 }
 
 export interface AwardLine {
@@ -79,6 +81,8 @@ export interface AdvanceRow {
 
 export interface CareerEvent {
   def: number;
+  /** teams 0..humans-1 are people's (`src/league/`); absent is 1, the solo career */
+  humans?: number;
   teams: Team[];
   phase: EventPhase;
   quals: QualMatch[];
@@ -125,6 +129,12 @@ export interface Career {
   trophies: Trophy[];
 }
 
+/** what an event needs from whoever is holding it: the solo career, or a shared one (`src/league/`) */
+export interface Stage {
+  rng: number;
+  event: CareerEvent | null;
+}
+
 export interface EventDef {
   name: string;
   teams: number;
@@ -146,13 +156,13 @@ export const CAREER_NAME_MAX = 24;
 
 // ── chance ──────────────────────────────────────────────────────────────────
 
-function roll(c: Career): number {
+function roll(c: { rng: number }): number {
   const n = nextRandom(c.rng);
   c.rng = n.state;
   return n.value;
 }
-const between = (c: Career, a: number, b: number): number => a + roll(c) * (b - a);
-function shuffle<T>(c: Career, xs: T[]): T[] {
+const between = (c: { rng: number }, a: number, b: number): number => a + roll(c) * (b - a);
+function shuffle<T>(c: { rng: number }, xs: T[]): T[] {
   for (let i = xs.length - 1; i > 0; i--) {
     const j = Math.floor(roll(c) * (i + 1));
     [xs[i], xs[j]] = [xs[j], xs[i]];
@@ -246,7 +256,7 @@ export function careerSpec(c: Pick<Career, 'team' | 'garage'>): RobotSpec {
   return bbCoerceSpec({ ...spec, massLb: bbMassLimits(spec).min });
 }
 
-export function nextUpgrade(c: Career, key: keyof Garage): { name: string; cost: number } | null {
+export function nextUpgrade(c: Pick<Career, 'garage'>, key: keyof Garage): { name: string; cost: number } | null {
   return UPGRADES.find((u) => u.key === key)?.levels[c.garage[key] + 1] ?? null;
 }
 
@@ -310,13 +320,20 @@ export function newSeason(c0: Career): Career {
 const NAME_A = ['Capivara', 'Tatu', 'Onça', 'Tucano', 'Sabiá', 'Guará', 'Jacaré', 'Arara', 'Boto', 'Quati', 'Ipê', 'Cerrado', 'Mangue', 'Pampa', 'Sertão', 'Aurora'];
 const NAME_B = ['Mecânica', 'Robótica', 'Binária', 'Elétrica', 'de Aço', 'Digital', 'Turbo', 'Quântica'];
 
-function makeTeams(c: Career, def: EventDef): Team[] {
+/** a person's team as it enters an event */
+export interface Entrant {
+  name: string;
+  number: number;
+  judge: number;
+}
+
+function makeTeams(c: { rng: number }, def: EventDef, people: readonly Entrant[], season: number): Team[] {
   const names = shuffle(c, NAME_A.flatMap((a) => NAME_B.map((b) => `${a} ${b}`)));
   const [lo, hi] = def.rating;
-  const lift = (c.season - 1) * 4;
-  const teams: Team[] = [{ id: PLAYER, number: c.team.number, name: c.team.name, rating: 0, judge: c.judge }];
-  const used = new Set([c.team.number]);
-  for (let id = 1; id < def.teams; id++) {
+  const lift = (season - 1) * 4;
+  const teams: Team[] = people.map((p, id) => ({ id, number: p.number, name: p.name, rating: 0, judge: p.judge }));
+  const used = new Set(people.map((p) => p.number));
+  for (let id = people.length; id < def.teams; id++) {
     let number = 0;
     do number = 70000 + Math.floor(roll(c) * 20000);
     while (used.has(number));
@@ -330,9 +347,14 @@ function makeTeams(c: Career, def: EventDef): Team[] {
 export function enterEvent(c0: Career): Career {
   if (c0.event || c0.next === null) return c0;
   const c = clone(c0);
-  const di = c0.next;
+  openEvent(c, c0.next, [{ ...c.team, judge: c.judge }], c.season);
+  return c;
+}
+
+/** draw the field and the schedule, and play up to the first match a person is in */
+export function openEvent(c: Stage, di: number, people: readonly Entrant[], season: number): void {
   const def = EVENTS[di];
-  const teams = makeTeams(c, def);
+  const teams = makeTeams(c, def, people, season);
   const quals: QualMatch[] = [];
   let last: number[] = [];
   for (let r = 0; r < def.rounds; r++) {
@@ -345,8 +367,8 @@ export function enterEvent(c0: Career): Career {
     last = ids.slice(-4);
   }
   c.event = { def: di, teams, phase: 'quals', quals, selection: null, bracket: [], placing: [], awards: [], advance: [], earned: 0 };
+  if (people.length > 1) c.event.humans = people.length;
   settleOthers(c);
-  return c;
 }
 
 // ── matches nobody drives ───────────────────────────────────────────────────
@@ -356,19 +378,19 @@ export function tierOf(rating: number): Tier {
 }
 
 /** a team has good and bad matches: its level this match is its rating, give or take ten */
-const tierToday = (c: Career, t: Team): Tier => tierOf(t.rating + between(c, -10, 10));
+const tierToday = (c: { rng: number }, t: Team): Tier => tierOf(t.rating + between(c, -10, 10));
 
 const TIERS: readonly Tier[] = ['easy', 'medium', 'hard'];
 export const pairKey = (a: Tier, b: Tier): string => [a, b].sort((x, y) => TIERS.indexOf(x) - TIERS.indexOf(y)).join('+');
 
 /** one alliance's result, drawn from the matches dsim has already played (`matchTable.ts`) */
-function drawLine(c: Career, a: Team, b: Team): AllianceLine {
+function drawLine(c: { rng: number }, a: Team, b: Team): AllianceLine {
   const rows = MATCH_TABLE[pairKey(tierToday(c, a), tierToday(c, b))];
   const [pts, foul, swarmPts, tips, auto]: TableRow = rows[Math.floor(roll(c) * rows.length)];
   return { total: pts + foul, foul, swarmPts, tips, auto };
 }
 
-function drawMatch(c: Career, red: number[], blue: number[]): MatchLine {
+export function drawMatch(c: Stage, red: number[], blue: number[]): MatchLine {
   const t = c.event!.teams;
   const pair = (ids: number[]): AllianceLine => drawLine(c, t[ids[0]], t[ids[1] ?? ids[0]]);
   return { red: pair(red), blue: pair(blue) };
@@ -454,37 +476,41 @@ const membersOf = (e: CareerEvent, seed: number): number[] => {
   const p = s.picks[seed];
   return p === null || p === undefined ? [s.leads[seed]] : [s.leads[seed], p];
 };
-export const playerSeed = (e: CareerEvent): number => (e.selection ? e.selection.leads.findIndex((_, i) => membersOf(e, i).includes(PLAYER)) : -1);
+export const playerSeed = (e: CareerEvent, who = PLAYER): number => (e.selection ? e.selection.leads.findIndex((_, i) => membersOf(e, i).includes(who)) : -1);
+/** is this team driven by a person? */
+export const isHuman = (e: CareerEvent, team: number): boolean => team < (e.humans ?? 1);
+const seedHuman = (e: CareerEvent, seed: number | null): boolean => seed !== null && membersOf(e, seed).some((t) => isHuman(e, t));
 export { membersOf };
 
-export function playerMatch(c: Career): PlayerMatch | null {
-  const e = c.event;
-  if (!e) return null;
+export const playerMatch = (c: Career): PlayerMatch | null => (c.event ? matchOf(c.event, PLAYER) : null);
+
+/** the next match a team has to play, from its own side */
+export function matchOf(e: CareerEvent, who: number): PlayerMatch | null {
   if (e.phase === 'quals') {
-    const index = e.quals.findIndex((m) => !m.line && sideOf(m, PLAYER));
+    const index = e.quals.findIndex((m) => !m.line && sideOf(m, who));
     if (index < 0) return null;
     const m = e.quals[index];
-    const alliance = sideOf(m, PLAYER)!;
+    const alliance = sideOf(m, who)!;
     const opp = m[alliance === 'red' ? 'blue' : 'red'];
     return {
       kind: 'qual',
       label: `Classificatória ${index + 1}`,
       index,
       alliance,
-      partner: e.teams[m[alliance].find((x) => x !== PLAYER)!],
+      partner: e.teams[m[alliance].find((x) => x !== who)!],
       opponents: [e.teams[opp[0]], e.teams[opp[1]]],
       replayOf: 0,
     };
   }
   if (e.phase === 'playoffs') {
-    const mine = playerSeed(e);
+    const mine = playerSeed(e, who);
     if (mine < 0) return null;
     const index = e.bracket.findIndex((m) => m.winner === null && (m.redA === mine || m.blueA === mine) && m.redA !== null && m.blueA !== null);
     if (index < 0) return null;
     const m = e.bracket[index];
     const alliance: Alliance = m.redA === mine ? 'red' : 'blue';
     const opp = membersOf(e, (alliance === 'red' ? m.blueA : m.redA)!);
-    const partner = membersOf(e, mine).find((x) => x !== PLAYER) ?? opp[0];
+    const partner = membersOf(e, mine).find((x) => x !== who) ?? opp[0];
     return {
       kind: 'playoff',
       label: matchName(e, index),
@@ -509,17 +535,33 @@ export function recordMatch(c0: Career, line: MatchLine): Career {
   const pm = playerMatch(c0);
   if (!pm) return c0;
   const c = clone(c0);
-  const e = c.event!;
   const me = line[pm.alliance].total;
   const opp = line[pm.alliance === 'red' ? 'blue' : 'red'].total;
   if (me > opp) c.record.w++;
   else if (me < opp) c.record.l++;
   else c.record.t++;
   pay(c, 50 + (me > opp ? 80 : 0));
-  if (pm.kind === 'qual') e.quals[pm.index].line = line;
-  else finishPlayoff(e, pm.index, line);
-  settleOthers(c);
+  writeLine(c, pm.kind, pm.index, line);
+  settle(c);
   return c;
+}
+
+/** put a result down and play on, up to the next thing a person has to do */
+export function writeLine(c: Stage, kind: PlayerMatch['kind'], index: number, line: MatchLine): void {
+  const e = c.event!;
+  if (kind === 'qual') e.quals[index].line = line;
+  else finishPlayoff(e, index, line);
+}
+
+/** the solo career's way on: what the event pays goes to its one team the moment it closes */
+function settle(c: Career): void {
+  // the player's preparation is what the judges see now, not what they saw at check-in
+  c.event!.teams[PLAYER].judge = c.judge;
+  settleOthers(c);
+  if (c.event!.phase !== 'done') return;
+  const won = eventReward(c.event!, PLAYER, c.season);
+  pay(c, won.money);
+  c.trophies.push(...won.trophies);
 }
 
 function pay(c: Career, n: number): void {
@@ -527,13 +569,13 @@ function pay(c: Career, n: number): void {
   if (c.event) c.event.earned += n;
 }
 
-/** play everything that does not need the player */
-function settleOthers(c: Career): void {
+/** play everything that does not need a person */
+export function settleOthers(c: Stage): void {
   const e = c.event!;
   if (e.phase === 'quals') {
     for (const m of e.quals) {
       if (m.line) continue;
-      if (sideOf(m, PLAYER)) return;
+      if ([...m.red, ...m.blue].some((t) => isHuman(e, t))) return;
       m.line = drawMatch(c, m.red, m.blue);
     }
     e.phase = 'selection';
@@ -559,13 +601,13 @@ export function eligible(e: CareerEvent): RankRow[] {
   return ranking(e).filter((r) => !taken.has(r.team) && !s.declined.includes(r.team));
 }
 
-/** is it the player's turn to invite somebody? */
-export function playerPicks(e: CareerEvent): boolean {
+/** is it this team's turn to invite somebody? */
+export function playerPicks(e: CareerEvent, who = PLAYER): boolean {
   const s = e.selection;
-  return e.phase === 'selection' && !!s && s.offer === null && s.leads.length > s.picks.length && s.leads[s.leads.length - 1] === PLAYER;
+  return e.phase === 'selection' && !!s && s.offer === null && s.leads.length > s.picks.length && s.leads[s.leads.length - 1] === who;
 }
 
-function runSelection(c: Career): void {
+function runSelection(c: Stage): void {
   const e = c.event!;
   const s = e.selection!;
   const n = allianceCount(e.teams.length);
@@ -581,15 +623,16 @@ function runSelection(c: Career): void {
       const taken = takenIn(s);
       s.leads.push(ranking(e).find((r) => !taken.has(r.team))!.team);
     }
-    if (s.leads[s.leads.length - 1] === PLAYER || s.offer !== null) return;
+    if (isHuman(e, s.leads[s.leads.length - 1]) || s.offer !== null) return;
     // an AI captain scouts: driving first, then rank. It has seen the player play too.
     const free = eligible(e);
     const rows = ranking(e);
     const top = Math.max(1, ...rows.map((r) => r.pts));
-    const value = (r: RankRow): number => (r.team === PLAYER ? (100 * r.pts) / top : e.teams[r.team].rating) - r.rank + between(c, -8, 8);
+    const value = (r: RankRow): number => (isHuman(e, r.team) ? (100 * r.pts) / top : e.teams[r.team].rating) - r.rank + between(c, -8, 8);
     const best = free.map((r) => ({ id: r.team, v: value(r) })).sort((x, y) => y.v - x.v)[0];
-    if (best.id === PLAYER) {
+    if (isHuman(e, best.id)) {
       s.offer = s.leads.length - 1;
+      if (e.humans) s.to = best.id;
       return;
     }
     s.picks.push(best.id);
@@ -600,10 +643,33 @@ function runSelection(c: Career): void {
 export function pickPartner(c0: Career, team: number): Career {
   if (!c0.event || !playerPicks(c0.event) || !eligible(c0.event).some((r) => r.team === team)) return c0;
   const c = clone(c0);
-  c.event!.selection!.picks.push(team);
-  runSelection(c);
-  settleOthers(c);
+  invite(c, team);
+  settle(c);
   return c;
+}
+
+/** the captain on the clock invites `team`: a person answers, any other team accepts */
+export function invite(c: Stage, team: number): void {
+  const e = c.event!;
+  const s = e.selection!;
+  if (isHuman(e, team)) {
+    s.offer = s.leads.length - 1;
+    s.to = team;
+    return;
+  }
+  s.picks.push(team);
+  runSelection(c);
+}
+
+/** the team invited says yes or no */
+export function reply(c: Stage, accept: boolean): void {
+  const s = c.event!.selection!;
+  const team = s.to ?? PLAYER;
+  s.offer = null;
+  delete s.to;
+  if (accept) s.picks.push(team);
+  else s.declined.push(team);
+  runSelection(c);
 }
 
 /** the player answers an invitation. A team that declines cannot be invited again, but may lead. */
@@ -611,12 +677,8 @@ export function answerOffer(c0: Career, accept: boolean): Career {
   const s0 = c0.event?.selection;
   if (!s0 || s0.offer === null) return c0;
   const c = clone(c0);
-  const s = c.event!.selection!;
-  s.offer = null;
-  if (accept) s.picks.push(PLAYER);
-  else s.declined.push(PLAYER);
-  runSelection(c);
-  settleOthers(c);
+  reply(c, accept);
+  settle(c);
   return c;
 }
 
@@ -672,16 +734,15 @@ function finishPlayoff(e: CareerEvent, i: number, line: MatchLine): void {
   m.winner = line.red.total > line.blue.total ? m.redA : m.blueA;
 }
 
-function runBracket(c: Career): void {
+function runBracket(c: Stage): void {
   const e = c.event!;
-  const mine = playerSeed(e);
   const base = bracketFor(e.selection!.leads.length).length;
   for (let i = 0; i < e.bracket.length; i++) {
     const m = e.bracket[i];
     if (m.winner === null) {
       m.redA = seatOf(e, m.red);
       m.blueA = seatOf(e, m.blue);
-      if (m.redA === mine || m.blueA === mine) return;
+      if (seedHuman(e, m.redA) || seedHuman(e, m.blueA)) return;
       while (m.winner === null) finishPlayoff(e, i, drawMatch(c, membersOf(e, m.redA!), membersOf(e, m.blueA!)));
     }
     // red comes to the final undefeated, so it must be beaten twice
@@ -722,13 +783,11 @@ export function qualPoints(rank: number, teams: number): number {
   return Math.ceil(v - 1e-9);
 }
 
-function closeEvent(c: Career): void {
+function closeEvent(c: Stage): void {
   const e = c.event!;
   const def = EVENTS[e.def];
   const rows = ranking(e);
   const n = e.teams.length;
-  // the player's preparation is what the judges see now, not what they saw at check-in
-  e.teams[PLAYER].judge = c.judge;
   const places = n <= 10 ? 1 : n <= 20 ? 2 : 3;
   const given = new Set<number>();
   const give = (award: string, order: number[], pts: number[]): void => {
@@ -764,17 +823,23 @@ function closeEvent(c: Career): void {
   adv.forEach((r, i) => (r.advanced = i < def.spots));
   e.advance = adv;
   e.phase = 'done';
+}
 
-  const mine = playerSeed(e);
+/** what a closed event gives one of its teams */
+export function eventReward(e: CareerEvent, who: number, season: number): { money: number; trophies: Trophy[] } {
+  const event = EVENTS[e.def].name;
+  const mine = playerSeed(e, who);
   const place = mine >= 0 ? e.placing.indexOf(mine) : -1;
-  pay(c, 200 + (place === 0 ? 1000 : place === 1 ? 500 : place > 1 ? 250 : 0));
-  if (place === 0) c.trophies.push({ season: c.season, event: def.name, what: 'Aliança vencedora' });
-  if (place === 1) c.trophies.push({ season: c.season, event: def.name, what: 'Aliança finalista' });
+  let money = 200 + (place === 0 ? 1000 : place === 1 ? 500 : place > 1 ? 250 : 0);
+  const trophies: Trophy[] = [];
+  if (place === 0) trophies.push({ season, event, what: 'Aliança vencedora' });
+  if (place === 1) trophies.push({ season, event, what: 'Aliança finalista' });
   for (const a of e.awards) {
-    if (a.team !== PLAYER) continue;
-    pay(c, a.pts * 12);
-    c.trophies.push({ season: c.season, event: def.name, what: `${a.award} Award, ${a.place}º lugar` });
+    if (a.team !== who) continue;
+    money += a.pts * 12;
+    trophies.push({ season, event, what: `${a.award} Award, ${a.place}º lugar` });
   }
+  return { money, trophies };
 }
 
 /** leave a finished event: on to the next level, a second try, or the end of the season */
@@ -789,6 +854,25 @@ export function leaveEvent(c0: Career): Career {
   return c;
 }
 
+/** is a stored event whole? */
+export function eventOk(e: CareerEvent): boolean {
+  const num = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
+  const def = EVENTS[e.def];
+  if (!def || !Array.isArray(e.teams) || e.teams.length !== def.teams) return false;
+  if (!e.teams.every((t, i) => !!t && t.id === i && num(t.number) && typeof t.name === 'string' && num(t.rating) && num(t.judge))) return false;
+  const seat = (x: unknown): boolean => Number.isInteger(x) && !!e.teams[x as number];
+  const pair = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every(seat);
+  if (!Array.isArray(e.quals) || !e.quals.every((m) => !!m && pair(m.red) && pair(m.blue))) return false;
+  if (![e.bracket, e.placing, e.awards, e.advance].every(Array.isArray)) return false;
+  if (e.phase !== 'quals') {
+    const s = e.selection;
+    if (!s || !Array.isArray(s.leads) || !Array.isArray(s.picks) || !Array.isArray(s.declined) || !s.leads.every(seat)) return false;
+    if (e.phase !== 'selection' && (s.leads.length !== allianceCount(e.teams.length) || e.bracket.length === 0)) return false;
+    if (e.phase === 'done' && !e.advance.some((r) => r?.team === PLAYER)) return false;
+  }
+  return true;
+}
+
 /** force stored data onto a career, or null. The save is this device's own, so the test is "is it
  * whole", not "is it honest": a blob that does not carry every part starts a new career. */
 export function coerceCareer(raw: unknown): Career | null {
@@ -800,21 +884,6 @@ export function coerceCareer(raw: unknown): Career | null {
   if (!c.garage || !UPGRADES.every((u) => Number.isInteger(c.garage[u.key]) && !!u.levels[c.garage[u.key]])) return null;
   if (!c.record || !Array.isArray(c.trophies)) return null;
   if (c.next !== null && !EVENTS[c.next]) return null;
-  if (c.event) {
-    const e = c.event;
-    const def = EVENTS[e.def];
-    if (!def || !Array.isArray(e.teams) || e.teams.length !== def.teams) return null;
-    if (!e.teams.every((t, i) => !!t && t.id === i && num(t.number) && typeof t.name === 'string' && num(t.rating) && num(t.judge))) return null;
-    const seat = (x: unknown): boolean => Number.isInteger(x) && !!e.teams[x as number];
-    const pair = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every(seat);
-    if (!Array.isArray(e.quals) || !e.quals.every((m) => !!m && pair(m.red) && pair(m.blue))) return null;
-    if (![e.bracket, e.placing, e.awards, e.advance].every(Array.isArray)) return null;
-    if (e.phase !== 'quals') {
-      const s = e.selection;
-      if (!s || !Array.isArray(s.leads) || !Array.isArray(s.picks) || !Array.isArray(s.declined) || !s.leads.every(seat)) return null;
-      if (e.phase !== 'selection' && (s.leads.length !== allianceCount(e.teams.length) || e.bracket.length === 0)) return null;
-      if (e.phase === 'done' && !e.advance.some((r) => r?.team === PLAYER)) return null;
-    }
-  }
+  if (c.event && !eventOk(c.event)) return null;
   return { ...c, autoId: typeof c.autoId === 'string' ? c.autoId : null };
 }

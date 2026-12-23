@@ -9718,6 +9718,9 @@ input.admin-months {
   align-items: flex-start;
   gap: var(--ds-s-1);
 }
+.ds-career-kind {
+  margin-bottom: var(--ds-s-4);
+}
 .ds-career-foot {
   margin-block: var(--ds-s-5);
 }

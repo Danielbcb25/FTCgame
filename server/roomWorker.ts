@@ -16,6 +16,7 @@
  */
 import { parentPort, threadId } from 'node:worker_threads';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { LAN_MODE } from './lanMode';
 import { Room, type Client, type MatchOutcome, type PersistOutcome, type DodgeReport } from './room';
 import { encodeMsg, type ServerMsg } from '../src/net/protocol';
 import type { DodgeVerdict } from '../src/dodge';
@@ -222,6 +223,7 @@ function create(op: Extract<Op, { k: 'create' }>): void {
     cbs & CB_BEHAVIOUR ? (b) => emit({ k: 'behaviour', rid, b }) : undefined,
   );
   room.group = op.group;
+  room.namedBots = LAN_MODE;
   rooms.set(rid, { room, code: op.code, ack: 0, uids: new Set(), last: '', calls: 0, disposing: false });
   dirty.add(rid);
 }

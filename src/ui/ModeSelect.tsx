@@ -200,6 +200,11 @@ export function ModeSelect({
                 <span className="t">Jogar com amigos (P2P)</span>
               </span>
             </button>
+            <button className="ds-tile" onClick={onTournament}>
+              <span>
+                <span className="t">Torneio P2P</span>
+              </span>
+            </button>
           </div>
         </section>
       )}

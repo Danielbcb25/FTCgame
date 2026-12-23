@@ -36,8 +36,6 @@ import { setShellState } from './shellState';
  * it takes `AdminAnalytics`'s own `lazy()` with it as a nested chunk.
  */
 const CareerMode = lazy(() => import('./CareerMode').then((m) => ({ default: m.CareerMode })));
-/** the room code of an `/online?sala=` link, read before the address bar is tidied */
-const INVITED_ROOM = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('sala') ?? '');
 const OnlineHub = lazy(() => import('./OnlineHub').then((m) => ({ default: m.OnlineHub })));
 const LanHub = lazy(() => import('./LanHub').then((m) => ({ default: m.LanHub })));
 const AutoEditor = lazy(() => import('./AutoEditor').then((m) => ({ default: m.AutoEditor })));
@@ -121,9 +119,10 @@ import { startSelectionLegal } from './startPositions';
 import { setPadNavPrefs } from '../input/padNav';
 import { LoadBoundary } from './LoadBoundary';
 import type { LanJoin } from './LanHub';
+import { INVITED_ROOM } from './invite';
 import { setPendingLanRoom, type PendingLanRoom } from '../lan/pending';
 import { practiceAutoPlan, withProgramStart } from './autoPlan';
-import type { SoloPlan } from '../game';
+import type { RoomPlan, SoloPlan } from '../game';
 import { setViewBindings } from '../games/biobuzz/graphics/viewKey';
 
 type Screen =
@@ -315,7 +314,7 @@ function parseScreen(rest: string): { screen: Screen } & RouteArgs {
   if (rest.startsWith('/stats')) return at('records', { sub: 'career' });
 
   if (rest.startsWith('/modes')) return at('modes');
-  if (rest.startsWith('/season')) return at('season');
+  if (rest.startsWith('/season') || rest.startsWith('/carreira')) return at('season');
   if (rest.startsWith('/autonomous')) return at('autonomous');
   if (rest.startsWith('/torneio')) return at('tournament');
   if (rest.startsWith('/online')) return at('online');
@@ -1359,9 +1358,11 @@ export function App() {
     if (settingsRef.current.game !== j.game) selectGame(j.game);
     guardStart(() => {
       if (j.alliance && settingsRef.current.alliance !== j.alliance) update({ ...settingsRef.current, alliance: j.alliance });
+      setRoomRun({ plan: j.plan, seat: j.seat });
+      if (j.pending) setPendingLanRoom(j.pending);
       setPendingAutoJoin({ room: j.room, config: { kind: 'versus', game: j.game } });
       setPendingLanName(j.name);
-      setRoomBack('tournament');
+      setRoomBack(j.back ?? 'tournament');
       navigate('lobby');
     });
   };
@@ -1743,6 +1744,11 @@ export function App() {
   /** the career match or programmed AUTO the next `/game` mount plays, with the settings it is
    *  played on. Never saved: the player's own robot and seats are untouched by a career match. */
   const [soloRun, setSoloRun] = useState<{ settings: GameSettings; plan: SoloPlan; back?: Screen } | null>(null);
+  /** what a tournament or shared-career match adds to the room being entered or played */
+  const [roomRun, setRoomRun] = useState<{ plan?: RoomPlan; seat?: LanJoin['seat'] } | null>(null);
+  useEffect(() => {
+    if (screen !== 'lobby' && screen !== 'game' && screen !== 'replay') setRoomRun(null);
+  }, [screen]);
   // MENU is not the only way out of a match: the browser's Back and WATCH REPLAY leave it too, and
   // a run left behind here would be what the next Solo practice opened
   useEffect(() => {
@@ -1994,6 +2000,7 @@ export function App() {
       <GameView
         settings={(session ? null : soloRun?.settings) ?? settings}
         solo={session ? undefined : soloRun?.plan}
+        room={session ? roomRun?.plan : undefined}
         session={session}
         signedIn={signedIn}
         onExit={exitGame}
@@ -2043,8 +2050,14 @@ export function App() {
     const auto = pendingAutoJoin?.config.kind === 'versus' ? pendingAutoJoin : undefined;
     return roomScreen(
       <Lobby
-        settings={settings}
-        onSettingsChange={update}
+        settings={roomRun?.seat?.settings ?? settings}
+        // a career match is played on the career's robot and side: only the start is this screen's
+        onSettingsChange={(s) => {
+          const seat = roomRun?.seat;
+          if (!seat) return update(s);
+          setRoomRun({ ...roomRun, seat: { ...seat, settings: { ...seat.settings, startIndex: s.startIndex, startPose: s.startPose, startCat: s.startCat, startMemory: s.startMemory } } });
+        }}
+        lineup={roomRun?.seat}
         /* Both exits from the lobby drop the handed-over socket reference, so a later,
            ordinary visit to this screen cannot re-adopt a room the player has left. */
         onStart={(s) => {
@@ -2359,7 +2372,9 @@ export function App() {
             {screen === 'season' ? (
               <CareerMode
                 settings={settings}
+                displayName={handle}
                 onPlay={(run) => startSolo({ ...run, back: 'season' })}
+                onJoin={joinLanMatch}
                 onAutonomous={() => navigate('autonomous')}
               />
             ) : (

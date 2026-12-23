@@ -10,21 +10,28 @@ export interface AutoStore {
 
 export const MAX_PROGRAMS = 12;
 
-/** what a new player finds: one of each idea, both real programs that score */
+/** what a new player finds: one of each idea, both real programs that score. Every one is written
+ * as positions, so it works from the start it carries and shows how to write the next one */
 const SAMPLES: AutoProgram[] = [
   {
     id: 'exemplo-ciclo',
-    name: 'Ciclo e estaciona',
+    name: 'Dois tiros e estaciona',
     startIndex: 0,
     startPose: null,
     code: [
-      '# atira o que já está no robô, depois coleta e atira',
-      'estacionar_faltando(5)',
+      '# atira o que já está no robô: a HIVE vira',
       'atirar()',
-      'repetir(4)',
-      '  coletar(4)',
-      '  atirar()',
-      'fim',
+      '# passa pela fila de POLLEN da LOADING ZONE',
+      'dirigir(48, 10)',
+      'dirigir(48, -35, 0)',
+      'coletor(ligado)',
+      'dirigir(60, -35, 0)',
+      '# agora a célula de cima é a do outro lado',
+      'dirigir(48, -35)',
+      'coletor(desligado)',
+      'dirigir(30, -36, 120)',
+      'atirar()',
+      'dirigir(55, -35)',
     ].join('\n'),
   },
   {
@@ -32,7 +39,7 @@ const SAMPLES: AutoProgram[] = [
     name: 'Sai e estaciona',
     startIndex: 0,
     startPose: null,
-    code: ['# 8 pontos garantidos: LEAVE e PARK', 'velocidade(60)', 'dirigir(44, 30)', 'estacionar()'].join('\n'),
+    code: ['# 8 pontos garantidos: LEAVE e PARK', 'velocidade(60)', 'dirigir(44, 30)', 'dirigir(44, -20)', 'dirigir(55, -35)'].join('\n'),
   },
 ];
 
@@ -44,19 +51,19 @@ export const AUTO_TEMPLATES: Omit<AutoProgram, 'id'>[] = [
     name: 'Atira e sai do caminho',
     startIndex: null,
     startPose: { x: 11, y: 62, headingDeg: 270 },
-    code: ['# para um parceiro que precisa do meio do campo', 'atirar()', 'dirigir(40, 25)', 'esperar(3)', 'estacionar()'].join('\n'),
+    code: ['# para um parceiro que precisa do meio do campo', 'atirar()', 'dirigir(40, 25)', 'esperar(3)', 'dirigir(55, -35)'].join('\n'),
   },
   {
     name: 'Começa perto do público',
     startIndex: null,
     startPose: { x: 46, y: -62, headingDeg: 90 },
-    code: ['estacionar_faltando(5)', 'atirar()', 'repetir(3)', '  coletar(3)', '  atirar()', 'fim'].join('\n'),
+    code: ['# a célula deste lado começa abaixada: atira na do fundo', 'dirigir(46, 10)', 'dirigir(30, 36, -120)', 'atirar()', 'dirigir(48, 5)', 'dirigir(55, -35)'].join('\n'),
   },
   {
     name: 'Espera o parceiro',
     startIndex: null,
     startPose: { x: 62, y: 5, headingDeg: 180 },
-    code: ['# deixa o parceiro atirar primeiro', 'esperar(6)', 'atirar()', 'estacionar_faltando(5)', 'coletar(4)', 'atirar()'].join('\n'),
+    code: ['# deixa o parceiro atirar primeiro', 'esperar(6)', 'dirigir(30, 36, -120)', 'atirar()', 'dirigir(48, 5)', 'dirigir(55, -35)'].join('\n'),
   },
 ];
 

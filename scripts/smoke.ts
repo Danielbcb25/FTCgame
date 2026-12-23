@@ -14263,7 +14263,7 @@ function pinScene(
   // step) unless it is added to the mask — which is exactly what happened to `fling` and
   // `driveMode`. This asserts each one round-trips, so the next one can't regress quietly.
   {
-    const btns: (keyof RobotCommand)[] = ['intake', 'fire', 'catalyst', 'fling', 'driveMode', 'bbPlaceNectar', 'bbPlace', 'bbRamp'];
+    const btns: (keyof RobotCommand)[] = ['intake', 'fire', 'catalyst', 'fling', 'driveMode', 'bbPlaceNectar', 'bbPlace', 'bbRamp', 'noAssist'];
     const lost = btns.filter((b) => {
       const rt = dequantizeCommand(quantizeCommand(cmd({ [b]: true } as Partial<RobotCommand>)));
       return rt[b] !== true;
@@ -17408,6 +17408,15 @@ const recordDrive: CommandSource = (tick) => {
   );
   room.removeBot(live[1]);
   check('bot seats: the newest seat can be removed (it is not shadowed by an older twin)', botIds().length === 1, botIds().join(','));
+
+  // a career match with friends: the host says which side a bot is on and which team it is
+  const bots = (): LobbyPlayer[] => ([...seen].reverse().find((m) => m.t === 'roster') as { players: LobbyPlayer[] }).players.filter((p) => p.bot);
+  room.addBot('hard', { alliance: 'red', name: 'Unmoderated' });
+  check('bot seats: a bot takes the side it was given, and the cloud ignores the name', bots()[1].alliance === 'red' && !bots()[1].name.includes('Unmoderated'), bots()[1].name);
+  room.removeBot(bots()[1].clientId);
+  room.namedBots = true;
+  room.addBot('hard', { alliance: 'red', name: '\u0007 4321 Robos '.padEnd(90, 'x') });
+  check('bot seats: a room among friends shows the name, cleaned and cut', bots()[1].name.startsWith('4321 Robos') && bots()[1].name.length === 40, bots()[1].name);
 }
 
 {
@@ -26100,6 +26109,13 @@ const dumperSetup = (): RobotSetup => {
       /^\S+ bot$/.test(drivers[1]?.name ?? ''),
       drivers[1]?.name,
     );
+    check('drivers: a tab host can tell a match began from the frame itself', JSON.stringify(lastStart(a)).startsWith('{"t":"matchStart"'));
+    forceRoomToPost(room);
+    a.length = 0;
+    room.onMessage('ch', { t: 'rematch', on: true });
+    const vote = [...a].find((m) => m.t === 'rematch') as Extract<ServerMsg, { t: 'rematch' }> | undefined;
+    check('rematch: an AI driver has no vote and does not block one', vote?.need === 1 && !!lastStart(a) && lastStart(a)!.setups.length === 2, JSON.stringify(vote));
+    room.advanceForTest(1); // stop the rematch's real-time loop
   }
 
   // ---- 5. the TWO RANKED paths (strategy window, and the old-client immediate one) -------

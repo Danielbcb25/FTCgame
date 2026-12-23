@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSettings, SoloPlan } from '../game';
-import type { Alliance } from '../types';
+import type { Alliance, RobotSpec } from '../types';
 import { initPhysics3d } from '../games/biobuzz/sim3d/engine';
 import {
   AUTO_MAX_CODE,
@@ -10,7 +10,9 @@ import {
   parseProgram,
   type AutoProgram,
   type AutoStep,
+  type StepKind,
 } from '../games/biobuzz/auto/program';
+import { robotCan } from '../games/biobuzz/auto/hardware';
 import { sideName, START_PLACES, startPlaceOf, startPoseOf } from '../games/biobuzz/auto/places';
 import { createAutoSim, PATH_S, type AutoSimResult } from '../games/biobuzz/auto/simulate';
 import type { StepEnd } from '../games/biobuzz/auto/runner';
@@ -34,10 +36,14 @@ const START_ANCHOR = ['Parede do fundo', 'Parede do público', 'Lateral, perto d
 
 const END_TEXT: Record<StepEnd, string> = {
   ok: 'concluído',
-  tempo: 'passou do tempo limite',
+  tempo: 'não conseguiu terminar',
   vazio: 'nada para fazer',
+  ausente: 'o robô não tem esse mecanismo',
   interrompido: 'interrompido',
 };
+
+/** the commands list, like the blocks, names only the mechanisms this robot has */
+const helpFor = (spec: RobotSpec, k: StepKind): boolean => robotCan(spec, k === 'place' ? { k, nectar: false } : ({ k } as AutoStep));
 
 export function AutoEditor({
   settings,
@@ -202,7 +208,8 @@ export function AutoEditor({
     <>
       <h1 className="ds-h1">Programar o autônomo</h1>
       <p className="ds-sub">
-        O robô executa o programa sozinho nos 30 segundos do AUTO, com a física e as regras da partida.
+        O robô faz exatamente os passos do programa nos 30 segundos do AUTO: não desvia, não busca elementos e atira
+        de onde estiver, mesmo que erre.
       </p>
 
       <section className="ds-panel">
@@ -341,7 +348,7 @@ export function AutoEditor({
                   <details>
                     <summary>Comandos</summary>
                     <ul className="ds-auto-help">
-                      {Object.entries(AUTO_VERBS).map(([k, v]) => (
+                      {Object.entries(AUTO_VERBS).filter(([k]) => helpFor(settings.spec, k as StepKind)).map(([k, v]) => (
                         <li key={k}>
                           <code>{k === 'end' ? v.verb : `${v.verb}(${v.args})`}</code> {BLOCKS[k as keyof typeof BLOCKS].label}
                         </li>
@@ -354,7 +361,7 @@ export function AutoEditor({
                 </>
               ) : ok ? (
                 <>
-                  <AutoSteps steps={parsed.steps} alliance={alliance} selected={selected} active={active} onSelect={pick} onSteps={write} />
+                  <AutoSteps steps={parsed.steps} spec={settings.spec} alliance={alliance} selected={selected} active={active} onSelect={pick} onSteps={write} />
                   {refused && <p className="ds-hint err">Não coube: o programa passaria do limite de passos.</p>}
                 </>
               ) : (

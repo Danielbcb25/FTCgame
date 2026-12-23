@@ -71,7 +71,7 @@ export function createAutoSim(input: AutoSimInput): AutoSim {
   };
   const world = BIOBUZZ_SIM.createWorld('match', input.seed, [setup], undefined, input.physics);
   startMatch(world);
-  const runner = createAutoRunner(0, input.steps, input.seed);
+  const runner = createAutoRunner(0, input.steps);
   const path: AutoSimResult['path'] = [];
   const calls: string[] = [];
   let after = 0;

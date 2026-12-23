@@ -9,7 +9,7 @@ export function autoDriverFor(p: AutoProgram | null | undefined): SoloPlan['auto
   if (!p) return null;
   const { steps, errors } = parseProgram(p.code);
   if (errors.length > 0) return null;
-  return (robotId, seed) => createAutoRunner(robotId, steps, seed);
+  return (robotId) => createAutoRunner(robotId, steps);
 }
 
 /** the settings a program is played with: its own start when it has one, else the player's. The

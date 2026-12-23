@@ -161,6 +161,7 @@ export class LanHost {
   private roomConfig: RoomConfig = DEFAULT_ROOM_CONFIG;
   private wakeLock: { release: () => Promise<void> } | null = null;
   private stopped = false;
+  private matchBegan = false;
 
   /** the code this room was claimed with, so a screen adopting it back can show it */
   private roomCode = '';
@@ -200,6 +201,11 @@ export class LanHost {
   /** how many guests are connected right now — for a screen adopting a parked room */
   get guests(): number {
     return this.links.size;
+  }
+
+  /** a match began here and the room was not taken back to its lobby: it seats nobody new */
+  get started(): boolean {
+    return this.matchBegan;
   }
 
   /** true from `start()` resolving until `stop()` — a parked room that is not live is over */
@@ -298,6 +304,8 @@ export class LanHost {
         return;
       }
       if (m.k === 'send') {
+        if (m.raw.startsWith('{"t":"matchStart"')) this.matchBegan = true;
+        else if (m.raw.startsWith('{"t":"lobby"')) this.matchBegan = false;
         if (m.id === HOST_SEAT) {
           this.local?.deliver(m.raw);
           return;

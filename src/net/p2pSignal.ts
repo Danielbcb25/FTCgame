@@ -32,6 +32,13 @@ const RETRY_MS = 3000;
 /** ours among every other app on the public service. The version keeps an old tab out of a new room */
 const HOST_ID = (code: string): string => `ftcgame-1-${code}`;
 
+/** somebody else holds this code right now */
+export class CodeTaken extends Error {
+  constructor() {
+    super('Este código já está em uso. Crie a sala de novo.');
+  }
+}
+
 /** what `LanHost` needs from whoever introduces its guests */
 export interface HostSignals extends LanSignalBus {
   host(code: string): Promise<{ code: string; hostId: string }>;
@@ -82,9 +89,9 @@ export class P2pSignals implements HostSignals {
 
   private open(id: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const no = (why: string): void => {
+      const no = (why: string | Error): void => {
         clearTimeout(timer);
-        reject(new Error(why));
+        reject(typeof why === 'string' ? new Error(why) : why);
       };
       const offline = 'O serviço que apresenta os jogadores não respondeu. Tente de novo ou entre por mensagem.';
       const ws = new WebSocket(`${BROKER}&id=${id}&token=${this.token}`);
@@ -105,7 +112,7 @@ export class P2pSignals implements HostSignals {
           clearInterval(this.beat);
           this.beat = setInterval(() => ws.readyState === 1 && ws.send('{"type":"HEARTBEAT"}'), HEARTBEAT_MS);
           resolve();
-        } else if (m.type === 'ID-TAKEN') no('Este código já está em uso. Crie a sala de novo.');
+        } else if (m.type === 'ID-TAKEN') no(new CodeTaken());
         else if (m.type === 'EXPIRE' || m.type === 'LEAVE') {
           if (typeof m.src === 'string') for (const cb of [...this.goneCbs]) cb(m.src);
         } else this.deliver(m);

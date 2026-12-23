@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import type { GameSettings } from '../game';
+import type { GameSettings, RoomPlan } from '../game';
 import type { GameId } from '../games/types';
 import { LINKS, seasonFor } from '../seasons';
 import { generateRoomCode } from '../net/roomCode';
 import type { TournamentRequest, TournamentRoom, TournamentView } from '../tournament/api';
 import { matchTitle, nextFor, playable, ready, sideOf, standings, T_MAX_PLAYERS, T_MIN, T_NAME_MAX, T_ROUNDS_MAX, T_SCORE_MAX, type TFormat, type TMatch, type Tournament, type TSide } from '../tournament/model';
+import { matchRoom } from '../lan/group';
+import type { PendingLanRoom } from '../lan/pending';
+import { handIn, type Source } from './deskClient';
+import { GroupPanel } from './GroupPanel';
 import { useTournament } from './tournamentStore';
 import { copyText } from './copyText';
 
@@ -13,7 +17,9 @@ import { copyText } from './copyText';
  *
  * Connected to a LAN server this lists its open rooms, so a match starts with a click and not by
  * reading six letters across a table, and runs a tournament whose scores come from the rooms.
- * With no LAN server it still keeps a tournament, on this device, and says how to start one.
+ * In a P2P group the tournament is in the tab of whoever opened it, each match is a room between
+ * the players' own browsers, and their browsers say how it finished. With neither it still keeps a
+ * tournament, on this device, and says how to start a server.
  */
 
 export interface LanJoin {
@@ -22,6 +28,13 @@ export interface LanJoin {
   name: string;
   /** the side the bracket says; absent in a free match */
   alliance?: TSide;
+  /** (P2P) the room, already reached */
+  pending?: PendingLanRoom;
+  plan?: RoomPlan;
+  /** a career match: what to play it on, and who the AI drives */
+  seat?: { settings: GameSettings; bots: { alliance: TSide; tier: string; name: string }[] };
+  /** the screen this match belongs to; absent is the tournament's */
+  back?: 'season';
 }
 
 const FORMATS: { id: TFormat; name: string; hint: string }[] = [
@@ -55,22 +68,61 @@ export function LanHub({
   onConnect?: () => void;
 }) {
   const T = useTournament();
-  const { view, lan } = T;
+  const { view, src } = T;
+  const lan = src === 'lan';
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState('');
   const name = T.name || displayName || '';
+
+  /** a bracket match in a P2P group: reach its room first, and hand the score in after */
+  const joinInGroup = async (j: LanJoin): Promise<void> => {
+    if (!src) return;
+    setOpening(true);
+    setFailed('');
+    try {
+      onJoin({
+        ...j,
+        pending: await matchRoom(j.room, j.game),
+        plan: { onResult: ({ result, run, drivers }) => handIn(src, 'torneio', { k: 'report', room: j.room, run, score: result.score, drivers }) },
+      });
+    } catch (e) {
+      setFailed((e as Error).message);
+    }
+    setOpening(false);
+  };
 
   return (
     <>
-      <h1 className="ds-h1">Partidas e torneios em LAN</h1>
-      <p className="ds-sub">Um computador abre o servidor e os outros jogam pelo navegador, na mesma rede e sem internet.</p>
+      <h1 className="ds-h1">Partidas e torneios</h1>
+      <p className="ds-sub">
+        {lan
+          ? 'Um computador abre o servidor e os outros jogam pelo navegador, na mesma rede e sem internet.'
+          : 'Pela internet em um grupo P2P, na mesma rede com um servidor da LAN, ou só para anotar os placares neste aparelho.'}
+      </p>
+      <GroupPanel path="torneio" what="O torneio fica" />
 
-      {T.offline && (
+      {T.offline && lan && (
         <p className="ds-hint err" role="alert">
           O servidor da LAN não está respondendo. Confira o computador que o abriu; esta página volta sozinha.
         </p>
       )}
-      {lan ? view && <Matches view={view} settings={settings} name={name} setName={T.setName} onJoin={onJoin} onWatch={onWatch} /> : <HowTo onConnect={onConnect} />}
-      {(view || !lan) && <TournamentPanel view={view} lan={lan} name={name} setName={T.setName} busy={T.busy} error={T.error} game={settings.game} send={T.send} onJoin={onJoin} onWatch={onWatch} />}
-      {!view && lan && !T.offline && <div className="ds-loading">Procurando partidas…</div>}
+      {lan && view && <Matches view={view} settings={settings} name={name} setName={T.setName} onJoin={onJoin} onWatch={onWatch} />}
+      {view && (
+        <TournamentPanel
+          view={view}
+          src={src}
+          name={name}
+          setName={T.setName}
+          busy={T.busy || opening}
+          error={T.error ?? (failed || null)}
+          game={settings.game}
+          send={T.send}
+          onJoin={lan ? onJoin : (j) => void joinInGroup(j)}
+          onWatch={onWatch}
+        />
+      )}
+      {!view && !T.offline && <div className="ds-loading">Procurando o torneio…</div>}
+      {!src && <HowTo onConnect={onConnect} />}
     </>
   );
 }
@@ -80,7 +132,7 @@ function HowTo({ onConnect }: { onConnect?: () => void }) {
   return (
     <section className="ds-panel">
       <div className="ds-panel-h">
-        <h2 className="ds-panel-title">Abrir o servidor</h2>
+        <h2 className="ds-panel-title">Abrir um servidor da LAN</h2>
         {onConnect && (
           <button className="ds-btn ghost small" onClick={onConnect}>
             Já tenho um endereço
@@ -204,7 +256,7 @@ function Matches({ view, settings, name, setName, onJoin, onWatch }: { view: Tou
 
 interface PanelProps {
   view: TournamentView | null;
-  lan: boolean;
+  src: Source;
   name: string;
   setName: (n: string) => void;
   busy: boolean;
@@ -253,7 +305,7 @@ function TournamentPanel(p: PanelProps) {
         {t && (
           <p className="ds-hint">
             {FORMATS.find((f) => f.id === t.format)!.name}, {t.players.length} {t.players.length === 1 ? 'jogador' : 'jogadores'}
-            {t.format === 'ftc' ? `, ${t.rounds} ${t.rounds === 1 ? 'partida' : 'partidas'} para cada um` : ''}.{!p.lan && ' Este torneio fica neste aparelho: anote os placares aqui.'}
+            {t.format === 'ftc' ? `, ${t.rounds} ${t.rounds === 1 ? 'partida' : 'partidas'} para cada um` : ''}.{!p.src && ' Este torneio fica neste aparelho: anote os placares aqui.'}
           </p>
         )}
         {t?.phase === 'inscricao' && <SignUp {...p} t={t} boss={boss} />}
@@ -317,18 +369,19 @@ function Create({ send, busy, game }: PanelProps) {
   );
 }
 
-function SignUp({ t, boss, view, lan, name, send, busy }: PanelProps & { t: Tournament; boss: boolean }) {
+function SignUp({ t, boss, view, src, name, setName, send, busy }: PanelProps & { t: Tournament; boss: boolean }) {
   const [guest, setGuest] = useState('');
   const me = view?.me ?? null;
   const missing = T_MIN[t.format] - t.players.length;
   return (
     <>
-      {lan && me === null && (
+      {src && me === null && (
         <div className="ds-field-row">
+          {src !== 'lan' && <NameField name={name} setName={setName} />}
           <button className="ds-btn primary" disabled={busy || !name.trim()} onClick={() => void send({ k: 'enter', name })}>
             {name.trim() ? `Entrar como ${name.trim()}` : 'Entrar no torneio'}
           </button>
-          {!name.trim() && <span className="ds-hint">Escreva seu nome no quadro de partidas, acima.</span>}
+          {!name.trim() && src === 'lan' && <span className="ds-hint">Escreva seu nome no quadro de partidas, acima.</span>}
         </div>
       )}
       <ul className="ds-lan-players">
@@ -377,7 +430,7 @@ function SignUp({ t, boss, view, lan, name, send, busy }: PanelProps & { t: Tour
 }
 
 function Running(p: PanelProps & { t: Tournament; boss: boolean }) {
-  const { t, view, lan } = p;
+  const { t, view, src } = p;
   const who = (id: number): string => t.players.find((q) => q.id === id)?.name ?? '?';
   const team = (ids: number[]): string => (ids.length ? ids.map(who).join(' e ') : 'a definir');
   const me = view?.me ?? null;
@@ -400,7 +453,7 @@ function Running(p: PanelProps & { t: Tournament; boss: boolean }) {
             {team(next.red)} (vermelha) contra {team(next.blue)} (azul)
             {next.ties > 0 && '. Empatou: joguem de novo.'}
           </span>
-          <button className="ds-btn primary" onClick={() => p.onJoin({ room: next.room, game: t.game, name: who(me!), alliance: side })}>
+          <button className="ds-btn primary" disabled={p.busy} onClick={() => p.onJoin({ room: next.room, game: t.game, name: who(me!), alliance: side })}>
             Entrar na partida
           </button>
         </div>
@@ -418,7 +471,7 @@ function Running(p: PanelProps & { t: Tournament; boss: boolean }) {
           </thead>
           <tbody>
             {t.matches.map((m) => (
-              <MatchRow key={m.id} m={m} title={matchTitle(t, m)} red={team(m.red)} blue={team(m.blue)} room={lan ? roomFor(m) : undefined} {...p} />
+              <MatchRow key={m.id} m={m} title={matchTitle(t, m)} red={team(m.red)} blue={team(m.blue)} room={src === 'lan' ? roomFor(m) : undefined} {...p} />
             ))}
           </tbody>
         </table>

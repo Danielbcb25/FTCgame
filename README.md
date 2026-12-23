@@ -22,13 +22,19 @@ partir do commit `e049032c`. O simulador de partidas é o do dsim; foi acrescent
 
 - **Modo carreira** (Play → Modo carreira): uma equipe da Seletiva 1 ao FIRST Championship, com
   oficina, classificatórias, alianças e playoffs. Cada partida sua é jogada ou simulada no dsim.
+- **Carreira com amigos** (Modo carreira → Com amigos): de 2 a 8 equipes de pessoas nos mesmos três
+  eventos, pela internet (grupo P2P) ou na rede local (`npm run lan`). Quando duas ou mais caem na
+  mesma partida, ela é jogada em uma sala, e a IA dirige as equipes que faltam.
 - **Programar autônomo** (Play → Programar autônomo): blocos de arrastar ou código, 9 lugares de
   início (ou qualquer ponto legal da parede), um robô que você dirige para marcar posições e testar
-  arremessos, simulação do AUTO no campo e uso no Solo practice e na carreira.
-- **Partidas e torneios em LAN** (Play → Partidas e torneios): `npm run lan` em um computador, e os
+  arremessos, simulação do AUTO no campo e uso no Solo practice e na carreira. O robô faz só o que está
+  escrito, sem desviar, buscar elementos ou corrigir a mira; os blocos de mecanismos (rampa, FLOWER, Box
+  Tube, rodas, passe) aparecem conforme o robô.
+- **Partidas e torneios em LAN ou P2P** (Play → Partidas e torneios): `npm run lan` em um computador, e os
   outros entram pelo navegador na mesma rede. Todos contra todos, mata-mata ou alianças 2 contra 2; o
-  placar da partida entra sozinho no torneio. Sem o servidor, a tela guarda um torneio no aparelho e
-  você anota os placares.
+  placar da partida entra sozinho no torneio. Pela internet, quem organiza cria um grupo P2P e manda o
+  código: o torneio fica no navegador dele e cada partida roda no navegador de um dos jogadores. Sem
+  nenhum dos dois, a tela guarda um torneio no aparelho e você anota os placares.
 - **Online entre amigos (P2P)** (Play → Jogar com amigos): redes diferentes, sem servidor e sem conta. A
   sala roda no navegador de quem cria, e os outros entram com um código ou um link. O serviço público
   PeerJS só apresenta os navegadores; dá para entrar também trocando duas mensagens. Algumas redes

@@ -425,7 +425,9 @@ const BASELINE = {
   // page, and `AutoEditor-*.js` grew with the drivable field, the block palette and the templates.
   // Both are lazy pages nobody downloads until they open them.
   // 2026-12-23: +5.15 is `OnlineHub` and its signalling, a lazy screen for P2P rooms
-  other: { gzip: 37.25 * 1000 },
+  // 2026-12-23: 37.25 -> 49.86, raised on purpose: `GroupPanel-*.js`, the P2P group with the shared
+  // career and tournament desks behind it. Only the lazy career and tournament pages load it
+  other: { gzip: 49.86 * 1000 },
 };
 
 console.log('BUNDLE AUDIT — docs/biobuzz/plan-3d.md §2.5\n');

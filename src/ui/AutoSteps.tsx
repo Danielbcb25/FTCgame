@@ -1,31 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Alliance } from '../types';
+import type { Alliance, RobotSpec } from '../types';
 import { BB_HALF_X, BB_HALF_Y } from '../games/biobuzz/config';
 import { AUTO_MAX_REPEAT, type AutoStep, type StepKind } from '../games/biobuzz/auto/program';
 import { depths, duplicateBlock, gapAfter, insertAt, moveBlock, nudgeBlock, removeBlock } from '../games/biobuzz/auto/edit';
-import { arrowOf, AUTO_PLACES, DIRECTIONS, placeAt, sideName } from '../games/biobuzz/auto/places';
+import { robotCan } from '../games/biobuzz/auto/hardware';
+import { arrowOf, DIRECTIONS, placeAt, placesFor, sideName, type AutoPlace } from '../games/biobuzz/auto/places';
 
 /**
  * THE BLOCKS — a program as a list of cards that read as sentences.
  *
  * Pure view: every change goes out through `onSteps` as a whole new list (`auto/edit.ts` does the
  * list work) and comes back as props. The palette puts a block AFTER the selected one, or inside
- * it when it is a repeat, so building in the middle needs no moving afterwards.
+ * it when it is a repeat, so building in the middle needs no moving afterwards. It offers only what
+ * this robot has: a block for a mechanism appears when the mechanism does.
  */
 
 type Kind = Exclude<StepKind, 'comment'>;
-type Group = 'move' | 'item' | 'finish' | 'flow';
+type Group = 'move' | 'item' | 'mech' | 'flow';
 
 /** what a block says on its card, on its palette button, and which family colours it */
 export const BLOCKS: Record<Kind, { label: string; hint: string; icon: string; group: Group }> = {
   drive: { label: 'Dirigir até', hint: 'Vai a um ponto do campo', icon: '➜', group: 'move' },
   turn: { label: 'Girar para', hint: 'Gira sem sair do lugar', icon: '↻', group: 'move' },
   speed: { label: 'Velocidade', hint: 'Vale para os passos seguintes', icon: '»', group: 'move' },
-  collect: { label: 'Coletar', hint: 'Busca os elementos mais próximos', icon: '⊕', group: 'item' },
-  shoot: { label: 'Atirar tudo na HIVE', hint: 'Mira, chega perto e lança', icon: '◎', group: 'item' },
-  intake: { label: 'Coletor', hint: 'Liga ou desliga ao dirigir', icon: '⌵', group: 'item' },
-  park: { label: 'Estacionar', hint: 'Para na LOADING ZONE', icon: 'P', group: 'finish' },
-  parkAt: { label: 'Estacionar no fim', hint: 'Larga tudo e estaciona na hora certa', icon: '⏱', group: 'finish' },
+  shoot: { label: 'Atirar tudo na HIVE', hint: 'De onde está, na célula deste lado', icon: '◎', group: 'item' },
+  intake: { label: 'Coletor', hint: 'Ligado, pega o que estiver no caminho', icon: '⌵', group: 'item' },
+  flower: { label: 'Coletar da FLOWER', hint: 'Encoste nela antes', icon: '✿', group: 'mech' },
+  ramp: { label: 'Rampa', hint: 'Aberta, alcança a FLOWER', icon: '◣', group: 'mech' },
+  place: { label: 'Colocar na FLOWER', hint: 'Um elemento por vez, com o Box Tube', icon: '⤒', group: 'mech' },
+  pass: { label: 'Passar ao parceiro', hint: 'Lança tudo para a sua LOADING ZONE', icon: '⇥', group: 'mech' },
+  wheels: { label: 'Rodas', hint: 'Troca o jogo de rodas', icon: '⊚', group: 'mech' },
+  human: { label: 'Pedir NECTAR', hint: 'O human player entrega um, se houver direito', icon: '✋', group: 'mech' },
   repeat: { label: 'Repetir', hint: 'Faz de novo os passos de dentro', icon: '⟳', group: 'flow' },
   wait: { label: 'Esperar', hint: 'Fica parado um tempo', icon: '…', group: 'flow' },
   end: { label: 'Fim do repetir', hint: '', icon: '⟲', group: 'flow' },
@@ -45,17 +50,20 @@ const PALETTE: { group: Group; name: string; add: { k: Kind; make: AutoStep[] }[
     group: 'item',
     name: 'Elementos',
     add: [
-      { k: 'collect', make: [{ k: 'collect', n: 4 }] },
       { k: 'shoot', make: [{ k: 'shoot' }] },
       { k: 'intake', make: [{ k: 'intake', on: true }] },
     ],
   },
   {
-    group: 'finish',
-    name: 'Final do AUTO',
+    group: 'mech',
+    name: 'Mecanismos do seu robô',
     add: [
-      { k: 'park', make: [{ k: 'park' }] },
-      { k: 'parkAt', make: [{ k: 'parkAt', s: 5 }] },
+      { k: 'flower', make: [{ k: 'flower', n: 4 }] },
+      { k: 'ramp', make: [{ k: 'ramp', out: true }] },
+      { k: 'place', make: [{ k: 'place', nectar: false }] },
+      { k: 'pass', make: [{ k: 'pass' }] },
+      { k: 'wheels', make: [{ k: 'wheels', tank: true }] },
+      { k: 'human', make: [{ k: 'human' }] },
     ],
   },
   {
@@ -116,10 +124,20 @@ export function DirectionPick({ deg, alliance, free, label, onChange }: { deg: n
   );
 }
 
-function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Alliance; set: (s: AutoStep) => void }) {
+/** a step that is one of two states */
+function TwoWay({ label, value, yes, no, onChange }: { label: string; value: boolean; yes: string; no: string; onChange: (v: boolean) => void }) {
+  return (
+    <select className="ds-select" aria-label={label} value={value ? 'yes' : 'no'} onChange={(e) => onChange(e.target.value === 'yes')}>
+      <option value="yes">{yes}</option>
+      <option value="no">{no}</option>
+    </select>
+  );
+}
+
+function StepFields({ step, alliance, spec, places, set }: { step: AutoStep; alliance: Alliance; spec: RobotSpec; places: readonly AutoPlace[]; set: (s: AutoStep) => void }) {
   switch (step.k) {
     case 'drive': {
-      const place = placeAt(step.x, step.y);
+      const place = placeAt(places, step.x, step.y);
       return (
         <>
           <select
@@ -127,12 +145,12 @@ function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Allianc
             aria-label="destino"
             value={place?.id ?? ''}
             onChange={(e) => {
-              const p = AUTO_PLACES.find((q) => q.id === e.target.value);
+              const p = places.find((q) => q.id === e.target.value);
               if (p) set({ k: 'drive', x: p.x, y: p.y, deg: p.deg });
             }}
           >
             <option value="">ponto marcado</option>
-            {AUTO_PLACES.map((p) => (
+            {places.map((p) => (
               <option key={p.id} value={p.id}>
                 {sideName(p.name, alliance)}
               </option>
@@ -149,7 +167,7 @@ function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Allianc
     }
     case 'turn':
       return <DirectionPick label="direção" deg={step.deg} alliance={alliance} free={false} onChange={(deg) => set({ ...step, deg: deg ?? 0 })} />;
-    case 'collect':
+    case 'flower':
       return (
         <>
           <NumBox label="quantidade" value={step.n} min={1} max={4} onChange={(n) => set({ ...step, n })} />
@@ -160,14 +178,6 @@ function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Allianc
       return (
         <>
           <NumBox label="segundos" value={step.s} min={0} max={30} step={0.5} onChange={(s) => set({ ...step, s })} />
-          <span>segundos</span>
-        </>
-      );
-    case 'parkAt':
-      return (
-        <>
-          <span>quando faltarem</span>
-          <NumBox label="segundos" value={step.s} min={1} max={29} step={0.5} onChange={(s) => set({ ...step, s })} />
           <span>segundos</span>
         </>
       );
@@ -186,11 +196,20 @@ function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Allianc
         </>
       );
     case 'intake':
-      return (
-        <select className="ds-select" aria-label="estado do coletor" value={step.on ? 'on' : 'off'} onChange={(e) => set({ ...step, on: e.target.value === 'on' })}>
-          <option value="on">ligado</option>
-          <option value="off">desligado</option>
-        </select>
+      return <TwoWay label="estado do coletor" value={step.on} yes="ligado" no="desligado" onChange={(on) => set({ ...step, on })} />;
+    case 'ramp':
+      return <TwoWay label="estado da rampa" value={step.out} yes="aberta" no="fechada" onChange={(out) => set({ ...step, out })} />;
+    case 'wheels':
+      return <TwoWay label="jogo de rodas" value={step.tank} yes="tanque" no="mecanum" onChange={(tank) => set({ ...step, tank })} />;
+    case 'place':
+      // a NECTAR in the choice only on a robot that carries it, or in a program that already asks for it
+      return step.nectar || robotCan(spec, { k: 'place', nectar: true }) ? (
+        <>
+          <TwoWay label="elemento" value={step.nectar} yes="NECTAR" no="POLLEN" onChange={(nectar) => set({ ...step, nectar })} />
+          {step.nectar && <span className="ds-badge warn">falta no AUTO</span>}
+        </>
+      ) : (
+        <span>POLLEN</span>
       );
     default:
       return null;
@@ -199,6 +218,7 @@ function StepFields({ step, alliance, set }: { step: AutoStep; alliance: Allianc
 
 export function AutoSteps({
   steps,
+  spec,
   alliance,
   selected,
   active,
@@ -206,6 +226,7 @@ export function AutoSteps({
   onSteps,
 }: {
   steps: AutoStep[];
+  spec: RobotSpec;
   alliance: Alliance;
   selected: number | null;
   /** the step the playback is on */
@@ -218,6 +239,8 @@ export function AutoSteps({
   const [drag, setDrag] = useState<{ i: number; gap: number } | null>(null);
   const depth = useMemo(() => depths(steps), [steps]);
   const gap = gapAfter(steps, selected);
+  const places = useMemo(() => placesFor(spec), [spec]);
+  const palette = useMemo(() => PALETTE.map((p) => ({ ...p, add: p.add.filter((a) => a.make.every((s) => robotCan(spec, s))) })).filter((p) => p.add.length > 0), [spec]);
 
   const gapAt = (clientY: number): number => {
     const rows = [...(listRef.current?.children ?? [])];
@@ -287,7 +310,8 @@ export function AutoSteps({
                 <button className="ds-auto-name" aria-pressed={selected === i} onClick={() => onSelect(i)}>
                   {name}
                 </button>
-                <StepFields step={s} alliance={alliance} set={(n) => onSteps(steps.map((q, j) => (j === i ? n : q)), i)} />
+                <StepFields step={s} alliance={alliance} spec={spec} places={places} set={(n) => onSteps(steps.map((q, j) => (j === i ? n : q)), i)} />
+                {!robotCan(spec, s) && <span className="ds-badge warn">seu robô não tem</span>}
               </span>
               {/* only on the selected card: four buttons on every one buried the program */}
               {selected === i && (
@@ -332,7 +356,7 @@ export function AutoSteps({
           </button>
         )}
       </p>
-      {PALETTE.map((p) => (
+      {palette.map((p) => (
         <div key={p.group} className="ds-auto-palette" role="group" aria-label={`Adicionar: ${p.name}`}>
           <span className="cap">{p.name}</span>
           <div className="ds-auto-adds">

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import type { Client } from './room';
 import {
@@ -27,7 +27,8 @@ import { persistMatch, persistDodges, persistBehaviour } from './persist';
 import { routeTarget } from './routing';
 import { SERVER_CHANNEL, isAlphaServer } from './channel';
 import { LAN_MODE, enforceLanPolicy } from './lanMode';
-import { LanTournament, handleTournament, lanUrls, roomOf } from './tournament';
+import { LanTournament, fileStore, handleDesk, lanUrls, roomOf } from './tournament';
+import { LeagueDesk } from '../src/league/desk';
 import { LAN_SIGNALLING, LAN_UPLOADS } from './lanUploads';
 import { LanSignalling } from './lanSignal';
 import { chargeStanding, rankedLock } from './standing';
@@ -961,6 +962,9 @@ function roomsHoldingCapacity(): number {
 
 /** the tournament of this network (`tournament.ts`). Null on every server that is not a LAN one */
 const lanTournament = LAN_MODE ? new LanTournament(joinPath(tmpdir(), `dsim-torneio-${process.env.PORT ?? '8787'}.json`), undefined, lanUrls(process.env.PORT ?? '8787')) : null;
+
+/** and its shared career. A season lasts days, so this one is kept in the home folder and not in temp */
+const lanLeague = LAN_MODE ? new LeagueDesk(fileStore(joinPath(homedir(), '.ftcgame-carreira-lan.json'))) : null;
 
 /** custom rooms WITH their codes, for the people on this network. LAN only: see `isPublicLive` */
 function lanRooms(): ReturnType<typeof roomOf>[] {
@@ -2817,7 +2821,11 @@ const httpServer = createServer((req, res) => {
     return;
   }
   if (lanTournament && req.url?.split('?')[0] === '/api/tournament') {
-    handleTournament(req, res, lanTournament, lanRooms);
+    handleDesk(req, res, lanTournament, lanRooms);
+    return;
+  }
+  if (lanLeague && req.url?.split('?')[0] === '/api/league') {
+    handleDesk(req, res, lanLeague);
     return;
   }
   // public leaderboard / replay read API (GET /api/*)

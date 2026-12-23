@@ -1,28 +1,28 @@
-// FIRST: `sim.ts` and `ai/` import each other, and entering that cycle through `ai/` reads
-// `BIOBUZZ_BOT` before it exists
-import '../sim';
 import type { RobotCommand, World } from '../../../types';
 import type { BotSeat } from '../../types';
 import { SIM_DT } from '../../../config';
-import { hyp, wrapAngle } from '../../../math';
-import { BB_GOAL_AIM, BB_GOAL_TOL, createBiobuzzGoalDriver, type BbGoal } from '../ai';
+import { wrapAngle } from '../../../math';
+import { localizeCommand } from '../../../net/protocol';
 import { bbHopperCap } from '../config';
-import { bbParkedNow } from '../score';
+import { bbRampSwingProgress } from '../robot';
+import { robotCan } from './hardware';
+import { driveMove, shootMove, still, tankLead, turnMove, type Move } from './moves';
 import { flatten, type AutoStep, type FlatStep } from './program';
 
 /**
  * RUNS A PROGRAMMED AUTO on one robot. A `BotSeat`: the caller asks for one command per tick,
  * puts it in the command map and RECORDS it, so a replay of a programmed match needs no program.
  *
- * It decides WHAT and WHEN (the current step, is it done, has it run out of time); how the robot
- * gets there is the bot driver's (`createBiobuzzGoalDriver`). It is live in AUTO only and returns
- * null in every other phase, which is how the caller knows the sticks are the player's again.
+ * THE ROBOT DOES THE STEPS AND NOTHING ELSE. No looking for elements, no driving round things, no
+ * walking to a better place to shoot from, no going back to PARK. Every command carries `noAssist`,
+ * so the player's own auto intake and aim gate are off too, until TELEOP.
  *
- * EVERY STEP HAS A TIME LIMIT. A real team's op-mode that waits forever on a sensor scores
- * nothing after it; here a step that cannot finish is logged as `tempo` and the next one runs.
+ * NO STEP WAITS FOREVER. A real team's op-mode that waits on something that never comes scores
+ * nothing after it; here a step that has stopped getting anywhere is logged as `tempo` and the next
+ * one runs. A slow step that is still moving is left alone.
  */
 
-export type StepEnd = 'ok' | 'tempo' | 'vazio' | 'interrompido';
+export type StepEnd = 'ok' | 'tempo' | 'vazio' | 'ausente' | 'interrompido';
 
 export interface StepLog {
   /** index into the source steps */
@@ -34,10 +34,14 @@ export interface StepLog {
   end: StepEnd;
 }
 
-/** seconds each kind may take before the program moves on */
-const LIMIT: Partial<Record<AutoStep['k'], number>> = { drive: 6, turn: 2, collect: 8, shoot: 8, park: 30 };
-/** COLLECT gives up this long after there is nothing left it can reach */
-const NOTHING_S = 1;
+/** a move that has not got closer for this long is stuck */
+const STUCK_S = 1.5;
+/** longest a mechanism step may take */
+const LIMIT_S = 4;
+/** a flower that has given nothing for this long is not going to */
+const NOTHING_S = 1.5;
+/** a button is held this long: longer than any debounce, shorter than a second press */
+const PRESS_S = 0.1;
 
 export interface AutoRunner extends BotSeat {
   /** the command for this tick, or null when AUTO is not running */
@@ -49,42 +53,23 @@ export interface AutoRunner extends BotSeat {
 
 const RAD = Math.PI / 180;
 
-export function createAutoRunner(robotId: number, steps: readonly AutoStep[], seed: number): AutoRunner {
+export function createAutoRunner(robotId: number, steps: readonly AutoStep[]): AutoRunner {
   const flat: FlatStep[] = flatten(steps);
-  const driver = createBiobuzzGoalDriver(robotId, seed);
   const log: StepLog[] = [];
   let i = -1;
   let ticks = 0; // ticks of AUTO seen
   let startedAt = 0;
+  /** hopper and human-player stock when the step began */
   let hopper0 = 0;
-  let picked = 0;
-  let nothing = 0;
+  let stock0 = 0;
+  let best = Infinity;
+  let bestAt = 0;
+  let lead: 1 | -1 = 1;
   let intake = false;
   let speed = 1;
-  let parkAt = 0;
-  let parking = false;
   let line: number | null = null;
 
   const now = (): number => ticks * SIM_DT;
-
-  const goalOf = (s: FlatStep['step'], mirror: boolean): BbGoal => {
-    const base = { speed, intake };
-    const turn = (deg: number): number => wrapAngle(deg * RAD + (mirror ? Math.PI : 0));
-    switch (s.k) {
-      case 'drive':
-        return { ...base, kind: 'drive', x: mirror ? -s.x : s.x, y: mirror ? -s.y : s.y, heading: s.deg === null ? null : turn(s.deg) };
-      case 'turn':
-        return { ...base, kind: 'turn', heading: turn(s.deg) };
-      case 'collect':
-        return { ...base, kind: 'collect', intake: true };
-      case 'shoot':
-        return { ...base, kind: 'shoot' };
-      case 'park':
-        return { ...base, kind: 'park' };
-      default:
-        return { ...base, kind: 'hold' };
-    }
-  };
 
   const close = (end: StepEnd): void => {
     if (line === null || i < 0 || i >= flat.length) return;
@@ -100,8 +85,10 @@ export function createAutoRunner(robotId: number, steps: readonly AutoStep[], se
     }
     const r = world.robots.find((x) => x.id === robotId);
     if (!r) return null;
-    const mirror = r.alliance === 'red';
-    const left = world.match.phaseTimeLeft;
+    // the program is written for blue; red runs it rotated 180°
+    const side = r.alliance === 'red' ? -1 : 1;
+    const heading = (deg: number): number => wrapAngle(deg * RAD + (side < 0 ? Math.PI : 0));
+    const stock = (): number => world.biobuzz?.nectarStock[r.alliance] ?? 0;
 
     const begin = (): void => {
       // instant steps are consumed here, so three of them in a row cost no time at all
@@ -110,75 +97,100 @@ export function createAutoRunner(robotId: number, steps: readonly AutoStep[], se
         startedAt = now();
         if (i >= flat.length) {
           line = null;
-          // PARK is assessed when AUTO ends, so a program that finished parked goes back if it is
-          // pushed out of the area
-          const last = flat.length > 0 ? flat[flat.length - 1].step.k : null;
-          driver.setGoal({ kind: last === 'park' ? 'park' : 'hold', speed: 1, intake: last === 'park' ? false : intake });
           return;
         }
         const { step, line: at } = flat[i];
         line = at;
+        if (!robotCan(r.spec, step)) {
+          close('ausente');
+          continue;
+        }
         if (step.k === 'speed') speed = step.pct / 100;
         else if (step.k === 'intake') intake = step.on;
-        else if (step.k === 'parkAt') parkAt = step.s;
         else {
           hopper0 = r.hopper.length;
-          picked = 0;
-          nothing = 0;
-          driver.setGoal(goalOf(step, mirror));
+          stock0 = step.k === 'human' ? stock() : 0;
+          best = Infinity;
+          bestAt = startedAt;
+          if (step.k === 'drive') lead = tankLead(r, { x: step.x * side, y: step.y * side });
           return;
         }
         close('ok');
       }
     };
 
-    if (i < 0) begin();
-    if (!parking && parkAt > 0 && left <= parkAt) {
-      parking = true;
-      close('interrompido');
-      driver.setGoal({ kind: 'park', speed: 1, intake: false });
-    }
-
-    if (!parking && i < flat.length) {
-      const s = flat[i].step;
+    /** one tick of a step: what to press, and whether that was the end of it */
+    const run = (s: FlatStep['step']): { cmd: RobotCommand; end: StepEnd | null } => {
       const spent = now() - startedAt;
-      let end: StepEnd | null = null;
-      if (s.k === 'drive') {
-        const g = goalOf(s, mirror) as Extract<BbGoal, { kind: 'drive' }>;
-        const near = hyp(g.x - r.pos.x, g.y - r.pos.y) <= BB_GOAL_TOL + 0.5;
-        const square = g.heading === null || Math.abs(wrapAngle(g.heading - r.heading)) <= BB_GOAL_AIM + 0.03;
-        if (near && square) end = 'ok';
-      } else if (s.k === 'turn') {
-        const g = goalOf(s, mirror) as Extract<BbGoal, { kind: 'turn' }>;
-        if (Math.abs(wrapAngle(g.heading - r.heading)) <= BB_GOAL_AIM + 0.03) end = 'ok';
-      } else if (s.k === 'collect') {
-        if (r.hopper.length > hopper0) picked += r.hopper.length - hopper0;
-        hopper0 = r.hopper.length;
-        nothing = driver.peek() === 'collect:none' ? nothing + SIM_DT : 0;
-        if (picked >= s.n || r.hopper.length >= bbHopperCap(r.spec)) end = 'ok';
-        else if (nothing >= NOTHING_S) end = 'vazio';
-      } else if (s.k === 'shoot') {
-        if (r.hopper.length === 0) end = 'ok';
-      } else if (s.k === 'wait') {
-        if (spent >= s.s) end = 'ok';
-      } else if (s.k === 'park') {
-        if (bbParkedNow(r) && driver.peek().startsWith('parked')) end = 'ok';
+      const pressed = (b: Partial<RobotCommand>, ok: boolean, no: StepEnd): { cmd: RobotCommand; end: StepEnd | null } => ({
+        cmd: { ...still(), ...(spent < PRESS_S ? b : {}) },
+        end: spent < PRESS_S * 2 ? null : ok ? 'ok' : no,
+      });
+      const move = (m: Move): { cmd: RobotCommand; end: StepEnd | null } => {
+        if (m.left < best - 0.3) {
+          best = m.left;
+          bestAt = now();
+        }
+        return { cmd: m.cmd, end: m.done ? 'ok' : now() - bestAt >= STUCK_S ? 'tempo' : null };
+      };
+      const left = r.hopper.length;
+      switch (s.k) {
+        case 'drive':
+          return move(driveMove(r, { x: s.x * side, y: s.y * side }, s.deg === null ? null : heading(s.deg), speed, lead));
+        case 'turn':
+          return move(turnMove(r, heading(s.deg), speed));
+        case 'wait':
+          return { cmd: still(), end: spent >= s.s ? 'ok' : null };
+        case 'shoot':
+          return { cmd: shootMove(world, r), end: left === 0 ? (hopper0 === 0 ? 'vazio' : 'ok') : spent >= LIMIT_S ? 'tempo' : null };
+        case 'pass':
+          return { cmd: { ...still(), bbPass: true }, end: left === 0 ? (hopper0 === 0 ? 'vazio' : 'ok') : spent >= LIMIT_S ? 'tempo' : null };
+        case 'flower': {
+          const got = left - hopper0;
+          if (got > best || best === Infinity) {
+            best = got;
+            bestAt = now();
+          }
+          const end = got >= s.n || left >= bbHopperCap(r.spec) ? 'ok' : now() - bestAt >= NOTHING_S ? (got > 0 ? 'tempo' : 'vazio') : null;
+          return { cmd: { ...still(), intake: true }, end };
+        }
+        case 'ramp': {
+          const there = (r.bbRampOut ?? false) === s.out && bbRampSwingProgress(r, world.time) === null;
+          // the swing takes longer than the press, and a ramp that meets something folds back
+          const p = pressed(there && spent === 0 ? {} : { bbRamp: true }, there, 'tempo');
+          return there && spent === 0 ? { cmd: still(), end: 'ok' } : { cmd: p.cmd, end: p.end === 'tempo' && spent < 1 ? null : p.end };
+        }
+        case 'wheels':
+          return (r.butterflyTank ?? false) === s.tank && spent === 0 ? { cmd: still(), end: 'ok' } : pressed({ driveMode: true }, (r.butterflyTank ?? false) === s.tank, 'tempo');
+        case 'place':
+          return pressed(s.nectar ? { bbPlaceNectar: true } : { bbPlace: true }, left < hopper0, 'vazio');
+        case 'human':
+          return pressed({ bbNectar: true }, stock() < stock0, 'vazio');
+        case 'speed':
+        case 'intake':
+          return { cmd: still(), end: 'ok' }; // consumed by `begin`
       }
-      const limit = LIMIT[s.k];
-      if (end === null && limit !== undefined && spent >= limit) end = 'tempo';
-      if (end !== null) {
-        close(end);
-        begin();
-      }
+    };
+
+    if (i < 0) begin();
+    let cmd = still();
+    // a step that is over hands the tick to the next one
+    for (let n = 0; i < flat.length && n < 8; n++) {
+      const got = run(flat[i].step);
+      cmd = got.cmd;
+      if (got.end === null) break;
+      close(got.end);
+      cmd = still();
+      begin();
     }
-    const cmd = driver.step(world);
     ticks++;
-    return cmd;
+    // the wire's own rounding, so the step, the server and the replay all run the same numbers
+    return localizeCommand({ ...cmd, intake: cmd.intake || intake, noAssist: true });
   };
 
   return {
     auto,
-    step: (world) => auto(world) ?? driver.step(world),
+    step: (world) => auto(world) ?? still(),
     log,
     get line() {
       return line;
