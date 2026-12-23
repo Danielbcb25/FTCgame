@@ -252,8 +252,10 @@ export const SIM_VERSION = 4;
  *   8  BIOBUZZ 3D: `alpha`'s 3 — the wall square-up is a turn the SOLVE makes (one tick of extra
  *      yaw rate), not a heading written after it (`sim3d/step3dImpl.ts` stage 6b); the online wall
  *      bump. A new number here because a replay this branch stamped 5 did NOT run it.
+ *   9  BIOBUZZ: the manual's "per MATCH" MAJORs (G402, G407) bill once per robot per match, and
+ *      G402 also bills taking elements from the opponent's half in AUTO (`penalties.ts`).
  */
-export const SIM_PATCH = 8;
+export const SIM_PATCH = 9;
 
 /** a toggle-button release shorter than this is a dropout, not a release (`debouncedPress`,
  * `src/sim/robot.ts`). 2.5 ticks: a 3-tick gap, the fastest real re-press in replay 1dc6eb8f,

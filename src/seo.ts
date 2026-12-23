@@ -74,6 +74,14 @@ const ROUTE_META: Record<string, RouteMeta> = {
     description:
       'DSIM leaderboards, personal bests, world records and career stats, by mode and drivetrain.',
   },
+  season: {
+    title: 'Modo carreira',
+    description: 'Uma temporada de FTC com a sua equipe: seletivas, campeonato regional e FIRST Championship.',
+  },
+  autonomous: {
+    title: 'Programar o autônomo',
+    description: 'Escreva o modo autônomo do robô com blocos ou código e veja a simulação de 30 segundos.',
+  },
   lan: {
     title: 'LAN play',
     description:

@@ -30,7 +30,8 @@ import { bbBotBuild } from './builds';
 
 export { BB_AI_TIERS, BB_AI_DEFAULT_TIER, bbCoerceTier } from './tiers';
 export type { BbAiTier, BbAiTierSpec } from './tiers';
-export { createBiobuzzBot } from './policy';
+export { BB_GOAL_AIM, BB_GOAL_TOL, createBiobuzzBot, createBiobuzzGoalDriver } from './policy';
+export type { BbGoal } from './policy';
 export { BB_BOT_BUILD_KEYS, bbBotBuild, bbBotBuildByKey } from './builds';
 
 export const BIOBUZZ_BOT: BotDriver = {

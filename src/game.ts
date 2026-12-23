@@ -30,6 +30,7 @@ import { getViewPref, subscribeViewPref } from './games/biobuzz/graphics/store';
 import { initPhysics3d, physics3dReady, physics3dImpl, disposePhysics3dFor } from './games/biobuzz/sim3d/engine';
 import { PREDICT_FULL_BUDGET_MS, PREDICT_WORLD_BUDGET_MS } from './games/biobuzz/config';
 import { biobuzzPhysics } from './games/biobuzz/state';
+import { bbNectarLocked } from './games/biobuzz/penalties';
 import {
   getPredictionPref,
   markOffNoticeShown,
@@ -475,6 +476,21 @@ export interface HudSnapshot {
   tutorial: TutorialView | null;
 }
 
+/**
+ * WHAT A CAREER MATCH OR A PROGRAMMED AUTO ADDS TO A SOLO MATCH. Nothing here touches physics or
+ * rules: the line-up still comes from `practiceSetups`, and the programmed AUTO produces ordinary
+ * commands. Ignored in a networked session, whose match belongs to the server.
+ */
+export interface SoloPlan {
+  /** build the programmed AUTO for a freshly made world; `auto` returns null outside AUTO */
+  autoDriver?: (robotId: number, seed: number) => { auto(world: World): RobotCommand | null };
+  /** who sits in each practice seat, by robot id */
+  names?: Record<number, { name: string; number: number }>;
+  /** the match is over and the field has settled: the final world, and each alliance's points
+   * without fouls when TELEOP began */
+  onResult?: (world: World, auto: Record<Alliance, number>) => void;
+}
+
 export class GameController {
   private world: World;
   private readonly input: InputManager;
@@ -503,6 +519,8 @@ export class GameController {
   private disposed = false;
   private prevPhase: MatchPhase;
   private warningPlayed = false;
+  /** was BIOBUZZ's FLOWER entry already unlocked last frame? (the 1:00 chime) */
+  private unlockHeard = false;
   /** performance.now() ms when the match entered phase 'post' — WALL time, used only to give up
    * on a final score that never arrives (`resultLost`); null until the match ends */
   private matchOverAt: number | null = null;
@@ -552,6 +570,12 @@ export class GameController {
   private practice: { replay: Replay; result: ReplayResult } | null = null;
   /** fired once when a solo practice run finishes, so the app can save + upload it */
   onPracticeRun: ((replay: Replay, result: ReplayResult) => void) | null = null;
+  /** what a career match or a programmed AUTO adds to this solo match */
+  private solo: SoloPlan | null = null;
+  /** the programmed AUTO driving the local robot, rebuilt with every solo world */
+  private autoSeat: ReturnType<NonNullable<SoloPlan['autoDriver']>> | null = null;
+  /** each alliance's points without fouls when TELEOP began */
+  private autoPts: Record<Alliance, number> = { red: 0, blue: 0 };
   private lastBeepAt = -1;
   private lastTransitionBeep = -1;
   private hudCountdown: number | null = null;
@@ -945,6 +969,8 @@ export class GameController {
        * cannot be filed as a replay that would play back something else).
        */
       tutorial?: TutorialSpec;
+      /** what a career match or a programmed AUTO adds to a solo match — see `SoloPlan` */
+      solo?: SoloPlan;
     },
   ) {
     this.ctx = canvas.getContext('2d')!;
@@ -953,6 +979,7 @@ export class GameController {
     this.hudHost = opts?.hudHost ?? null;
     this.onPhysicsPending = opts?.onPhysicsPending ?? null;
     this.onSceneLoading = opts?.onSceneLoading ?? null;
+    this.solo = session ? null : (opts?.solo ?? null);
     // which game this controller builds its INITIAL world for. A networked
     // session's game is authoritative (from matchStart); solo uses the setting.
     // Once running, STEP/DRAW/HUD resolve from this.world.game (this.mod).
@@ -1177,10 +1204,15 @@ export class GameController {
     // THE PRACTICE SEATS — partner, opponent 1, opponent 2 — in Solo practice AND Free drive
     // (`practiceSetups`, DOM-free so `npm test` holds the line-up it builds)
     const { setups: others, botTiers } = practiceSetups(s, this.gameId, seed);
-    setups.push(...others);
+    for (const o of others) {
+      const who = this.solo?.names?.[o.id];
+      setups.push(who ? { ...o, spec: { ...o.spec, name: who.name, teamName: who.name, teamNumber: who.number } } : o);
+    }
     this.soloSetups = setups;
     const world = build(s.mode, seed, setups, this.settings);
     this.seatBots(world, seed, botTiers);
+    // a fresh op-mode for a fresh world, for the reason `seatBots` is called here and nowhere else
+    this.autoSeat = s.mode === 'match' ? (this.solo?.autoDriver?.(this.localRobotId, seed) ?? null) : null;
     /**
      * THE TUTORIAL STAGES ITS STEP HERE, AND NOWHERE ELSE — tick 0, on a world nothing has
      * stepped, before the recorder could exist.
@@ -1467,7 +1499,11 @@ export class GameController {
     if (phase !== this.prevPhase) {
       if (phase === 'auto') this.audio.play('start');
       if (phase === 'transition') this.audio.play('end');
-      if (phase === 'teleop' && this.prevPhase === 'transition') this.audio.play('resume');
+      if (phase === 'teleop' && this.prevPhase === 'transition') {
+        this.audio.play('resume');
+        const sc = this.world.match.scores;
+        this.autoPts = { red: sc.red.total - sc.red.foulPoints, blue: sc.blue.total - sc.blue.foulPoints };
+      }
       if (phase === 'post') {
         // THE MATCH ENDING IS THE END OF DRIVING — not of SCORING, and not of the recording.
         // Solo practice reaches `post` on its own (a real 2:30 match), so the replay is bounded by
@@ -1503,6 +1539,7 @@ export class GameController {
         this.settleDone = true;
         this.audio.play('match_result');
         this.harvestPracticeRun(true);
+        this.solo?.onResult?.(this.world, this.autoPts);
       }
     }
     if (
@@ -1513,6 +1550,11 @@ export class GameController {
       this.warningPlayed = true;
       this.audio.play('warning');
     }
+    // BIOBUZZ's 1:00 cue. Edge on the event the rules emit, so the sound and G410 cannot disagree.
+    const unlocked = this.world.biobuzz ? phase === 'teleop' && !bbNectarLocked(this.world) : false;
+    // (within the first second only: a spectator who joins later did not miss a cue)
+    if (unlocked && !this.unlockHeard && this.world.match.phaseTimeLeft > 59) this.audio.sfxChime();
+    this.unlockHeard = unlocked;
     // announcer during the transition, like a real event:
     // "Drivers, pick up your controllers" ... "3, 2, 1" -> firebell
     if (phase === 'transition') {
@@ -1911,7 +1953,8 @@ export class GameController {
       return;
     }
     if (this.input.startPressed) this.startMatch();
-    if (this.input.restartPressed) this.restart();
+    // a decided career match is written down: it cannot be played again from its results screen
+    if (this.input.restartPressed && !(this.solo?.onResult && this.world.match.phase === 'post')) this.restart();
 
     /**
      * STEP ON WHAT THE RECORDER STORES, not on the raw stick.
@@ -1937,6 +1980,9 @@ export class GameController {
        * unrecorded bot command makes the replay a different match from the run.
        */
       for (const [id, seat] of this.bots) commands.set(id, localizeCommand(seat.step(this.world)));
+      // A PROGRAMMED AUTO holds the sticks for exactly the AUTO phase (G401: no driver input),
+      // through the same map, so it is recorded and replays like any other command
+      if (this.autoSeat) commands.set(this.localRobotId, this.autoSeat.auto(this.world) ?? local);
       this.mod.step(this.world, C.SIM_DT, commands);
       this.recorder?.record(this.world.tick, commands);
       // counted HERE, beside the record call, because it must measure exactly the ticks that

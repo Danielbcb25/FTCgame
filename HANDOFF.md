@@ -1,3 +1,13 @@
+# HANDOFF — 2026-12-23 (fork: career mode, programmable AUTO, manual TU14 rules)
+
+**State: local fork of `e049032c`, not a git repo, nothing deployed.** Check results: `ERROS.md`.
+
+- **Added:** `/biobuzz/season` (`src/career/`, `ui/CareerMode.tsx`), `/biobuzz/autonomous` (`games/biobuzz/auto/`, `ui/AutoEditor.tsx`). The match itself is dsim's; `GameController` takes a `SoloPlan`.
+- **Rules:** G402/G407 once per robot per MATCH, G402 example A, the 1:00 chime. `SIM_PATCH` 9. See `docs/area/biobuzz.md`.
+- **Gotcha:** the new screens are in Portuguese, the rest of the app is English.
+- **Gotcha:** `matchTable.ts` is baked; rerun `scripts/careertable.ts` after a change that moves scores.
+- **Errors found and fixed, and what is not modelled:** `ERROS.md`.
+
 # HANDOFF — 2026-11-01 (Records on main: duo pairs once, shared tie ranks, duo awards, both drivers' settings)
 
 **State: on `main`; server change with migration 0064, so production needs the Fly deploy as well as Vercel.** `npm test` (2975) ALL PASS, `dbtest` (914), `build`, `server:check`, `uiaudit`, `uiindex`, `docaudit` pass.

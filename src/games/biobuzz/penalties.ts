@@ -53,9 +53,11 @@ import { biobuzzPhysics } from './state';
  * G407'S STRATEGIC BRANCH is dated 2026-09-19 and supersedes the 2026-09-12 "warning and
  * nothing else" ruling — see the rule's own block below for the manual test it now follows.
  *
- * ⚠️ **NEITHER G402 NOR G407 IS CAPPED PER MATCH ANY MORE** (owner ruling 2026-09-22). Both
- * used to carry a per-robot latch read off Table 10-4's "per MATCH"; every distinct instance
- * now bills. See each rule's own block.
+ * ⚠️ **G402 AND G407 ARE CAPPED PER MATCH, AS THE MANUAL PRINTS THEM** (this fork, 2026-12-23).
+ * Upstream lifted the cap on 2026-09-22. Table 10-6 is explicit about both wordings: "Only 1 MAJOR
+ * FOUL and up to 1 YELLOW CARD can be earned by a team in a single MATCH", so each robot pays one
+ * MAJOR per rule per match (`oncePerMatch`). G410 is "per NECTAR" and G421 "per instance", so
+ * neither has a cap. Replays recorded before `SIM_PATCH` 9 keep the rule they were played under.
  *
  * NOT HERE, each for a stated reason rather than an oversight:
  *  • **G405 / G411 / G418 / G419 / G420 / G426 / G427** are structural (nothing leaves the
@@ -419,6 +421,17 @@ export function updateBiobuzzPenalties(
    * a penalty engine that also un-scored things would be enforcing a rule the manual does not
    * have.
    */
+  /**
+   * "PER MATCH" (Table 10-6): one MAJOR per robot per rule for the whole match. `bb.held` rides the
+   * snapshots and is made fresh with the world, so the latch lasts exactly one match.
+   */
+  const capped = world.simPatch === undefined || world.simPatch >= 9;
+  const oncePerMatch = (r: RobotState, latch: 'g402billed' | 'g407billed', rule: string): void => {
+    const held = (bb.held[r.id] ??= {});
+    if (!(capped && held[latch])) bbAwardFoul(world, r.alliance, 'major', rule);
+    held[latch] = true;
+  };
+
   if (bbNectarLocked(world)) {
     const kind = new Map<number, Alliance | 'pollen'>();
     for (const b of world.balls) kind.set(b.id, bbKindOf(b));
@@ -477,16 +490,10 @@ export function updateBiobuzzPenalties(
    * world already stores. None of the three is cleared at a phase boundary — a clock is live
    * state and a tally is history, and the HUD chip counts the match.
    *
-   * ── EVERY STRATEGIC INSTANCE BILLS (owner ruling 2026-09-22) ─────────────
-   * The MAJOR used to sit behind a per-robot LATCH, `bb.held[robot].g407billed`, read off "MAJOR
-   * FOUL ... per MATCH" (Table 10-4), so a robot paid once however many qualifying instances it
-   * racked up. The owner overruled that reading: each time 6+ is sustained past MOMENTARY, and
-   * each 5+ instance from the second onward, is its own MAJOR.
-   *
-   * Nothing debounces it, because nothing needs to: `qualified5`/`qualified6` are the single
-   * tick a streak CROSSES `BB_MOMENTARY_S`, so a held pile qualifies once and then has to drop
-   * below the count and climb back to qualify again. The flag is still SET, as a HUD marker —
-   * `hud.ts`'s `controlMajor` chip reads it to show the escalation — but nothing reads it here.
+   * ── ONE MAJOR PER ROBOT PER MATCH (Table 10-4, Table 10-6) ───────────────
+   * `bb.held[robot].g407billed` is the latch and the HUD's marker (`oncePerMatch` above). A robot
+   * that goes on over-controlling keeps drawing warnings, and pays once. `qualified5`/`qualified6`
+   * are the single tick a streak CROSSES `BB_MOMENTARY_S`, so nothing else has to debounce it.
    */
   /**
    * The clock sweep runs ONCE, before the per-robot loop, because it is keyed on every
@@ -530,9 +537,8 @@ export function updateBiobuzzPenalties(
     // THE MAJOR — (A) OR (B), once per qualifying instance, and never for a passive prop.
     const strategic = qualified6 || (qualified5 && (pen.possessionBilled[r.id] ?? 0) >= 2);
     if (!r.passive && strategic) {
-      // a HUD marker, not a gate: `hud.ts` reads it for the `controlMajor` chip.
-      (bb.held[r.id] ??= {}).g407billed = true;
-      bbAwardFoul(world, r.alliance, 'major', `G407 STRATEGIC CONTROL of ${BB_CONTROL_LIMIT + 1}+ elements`);
+      // `hud.ts` reads the same latch for the `controlMajor` chip
+      oncePerMatch(r, 'g407billed', `G407 STRATEGIC CONTROL of ${BB_CONTROL_LIMIT + 1}+ elements`);
     }
 
     if (r.passive) continue;
@@ -595,14 +601,9 @@ export function updateBiobuzzPenalties(
        * at the line) is two fouls, which is still correct: two CROSSERS are two offenders, and
        * each carries its own pair key.
        *
-       * ── EVERY CROSS-AND-HIT IS BILLED (owner ruling 2026-09-22) ────────────
-       * This used to sit behind a per-MATCH latch (`bb.held[x.id].g402billed`), read off Table
-       * 10-4's "MAJOR FOUL per MATCH", so a robot that crossed, backed off and crossed again
-       * paid 20 once. The owner overruled that reading: every distinct instance bills, and the
-       * latch is gone.
-       *
-       * So the only question left is what ONE instance is, and that is the RE-ARM WINDOW below
-       * rather than `foulEdge`: the pair key is refreshed on every qualifying tick and re-arms
+       * ── ONE MAJOR PER ROBOT PER MATCH (Table 10-4, Table 10-6) ─────────────
+       * `oncePerMatch` holds it. The RE-ARM WINDOW below still says what one instance is, for a
+       * replay recorded while every instance was billed: the pair key is refreshed on every qualifying tick and re-arms
        * only after `BB_G402_REARM_S` with no qualifying tick at all. A continuous shove is one
        * foul; backing off and hitting again is two; and the contact test going quiet for a few
        * ticks in the middle of one hit is still one. It is the same episode debounce DECODE's
@@ -641,11 +642,21 @@ export function updateBiobuzzPenalties(
         const key = `g402-${x.id}-${y.id}`;
         const last = pen.episodes[key];
         if (last === undefined || world.time - last > BB_G402_REARM_S) {
-          bbAwardFoul(world, x.alliance, 'major', 'G402 crossing into the opponent’s half in AUTO');
+          oncePerMatch(x, 'g402billed', 'G402 crossing into the opponent’s half in AUTO');
         }
         pen.episodes[key] = world.time;
       }
     }
+  }
+
+  // ── G402, example A — CONTROLLING elements from the opponent's side in AUTO. ─
+  // `capturePollen` noted where the element was; pushing one across is not billed ("will likely
+  // not be penalized"), and it shares the contact clause's one MAJOR per match.
+  for (const r of world.robots) {
+    const held = bb.held[r.id];
+    if (!held?.g402take) continue;
+    held.g402take = false;
+    if (capped && !r.passive) oncePerMatch(r, 'g402billed', 'G402 taking elements from the opponent’s half in AUTO');
   }
 
   bb.foulEdge = seen;
@@ -928,7 +939,7 @@ export const BB_G402_CROSS_IN = 2; // APPROX
 /**
  * HOW LONG A (CROSSER, VICTIM) PAIR MUST GO QUIET BEFORE IT CAN BE BILLED AGAIN (s).
  *
- * Owner ruling 2026-09-22 removed G402's per-MATCH cap, so a second crossing is a second
+ * Without the per-MATCH cap (replays before `SIM_PATCH` 9) a second crossing is a second
  * MAJOR — which makes "when is it a second crossing?" load-bearing. Without a window it is
  * "the tick the condition rose again", and the condition is not stable across one hit: the
  * contact test carries `BB_FOUL_SLOP`, and two chassis grinding on each other cross that

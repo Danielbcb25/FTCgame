@@ -419,7 +419,9 @@ const BASELINE = {
   // Download PDF; `AdminAnalytics-*.js` to 12.37, the UTC ranges, the loader that cancels and
   // caches, and the fixed product charts.
   admin: { gzip: 42.05 * 1000 },
-  other: { gzip: 1 * 1000 },
+  // 2026-12-23: 1.00 -> 18.49, raised on purpose: `CareerMode-*.js` 10.64 and `AutoEditor-*.js` 5.73,
+  // NEW lazy pages nobody downloads until they open them, and the `settings-*.js` they share.
+  other: { gzip: 18.49 * 1000 },
 };
 
 console.log('BUNDLE AUDIT — docs/biobuzz/plan-3d.md §2.5\n');

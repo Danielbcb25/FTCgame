@@ -10,6 +10,8 @@ import { flower3dChecks } from './flower3d';
 import { predictChecks, predictPerfChecks } from './predict';
 import { aiChecks, aiPerfChecks } from './ai';
 import { aiPlayChecks } from './aiplay';
+import { autoProgChecks } from './autoprog';
+import { careerChecks } from './career';
 import { sponsorChecks } from './sponsor';
 import { renderChecks } from './render';
 import { tutorialChecks } from './tutorial';
@@ -76,6 +78,9 @@ const LANES: { name: string; fn: (c: Check) => void }[] = [
   // the bots PLAY: their roster of robots, and three fixed-seed matches held to a points floor,
   // zero fouls and no stuck run. The statistics are `npm run bench:ai` (see aiplay.ts).
   { name: 'AIPLAY', fn: aiPlayChecks },
+  // the programmed AUTO (`src/games/biobuzz/auto`) and career mode (`src/career`)
+  { name: 'AUTOPROG', fn: autoProgChecks },
+  { name: 'CAREER', fn: careerChecks },
   { name: 'FIELD', fn: fieldChecks },
   // Table 10-2 scoring, the Section 11 fouls, the 1:00 cue, the HUD slice. Its own lane
   // because a RULES failure and a PHYSICS failure are different mornings, and because two

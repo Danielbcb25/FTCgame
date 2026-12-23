@@ -15,6 +15,21 @@ Three games ("seasons") are playable:
 - **BIOBUZZ presented by RTX** (FTC 2026–27) — full match, scored and ranked,
   playable in 2D or 3D physics + view.
 
+## Esta versão (modo carreira e autônomo programável)
+
+Esta é uma versão modificada do [DSIM](https://github.com/genius0412/dsim), de Dohun Kim, feita a
+partir do commit `e049032c`. O simulador de partidas é o do dsim; foi acrescentado, em BIOBUZZ:
+
+- **Modo carreira** (Play → Modo carreira): uma equipe da Seletiva 1 ao FIRST Championship, com
+  oficina, classificatórias, alianças e playoffs. Cada partida sua é jogada ou simulada no dsim.
+- **Programar autônomo** (Play → Programar autônomo): blocos ou código, simulação do AUTO no campo
+  e uso no Solo practice e na carreira.
+- **Regras revistas** com o manual da temporada 2026–27 (até o Team Update 14).
+
+O que foi testado e corrigido está em [ERROS.md](ERROS.md). Para rodar: `npm install`, depois
+`npm run dev`. A licença continua a PolyForm Noncommercial 1.0.0: **uso comercial não é permitido**.
+Required Notice: Copyright 2026 Dohun Kim (https://github.com/genius0412)
+
 ## Play online
 
 **[playdsim.com](https://www.playdsim.com/)** — no install required.

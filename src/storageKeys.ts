@@ -104,6 +104,10 @@ export const ACTIVE_GAME_KEY = 'decodesim.activeGame.v1';
 export const STAGED_MATCH_KEY = 'decodesim.stagedMatch.v1';
 /** index of your solo practice runs. Each run's log sits at `PRACTICE_RUNS_KEY.<id>` */
 export const PRACTICE_RUNS_KEY = 'decodesim.practice.v1';
+/** the season career: team, garage, money and the event in progress (`careerStore.ts`) */
+export const CAREER_KEY = 'decodesim.career.v1';
+/** the autonomous programs you wrote, and which one Solo practice runs (`autoStore.ts`) */
+export const AUTO_PROGRAMS_KEY = 'decodesim.autoPrograms.v1';
 /** index of self-hosted matches awaiting upload. Bodies at `LAN_RUNS_KEY.<id>` */
 export const LAN_RUNS_KEY = 'decodesim.lanruns.v1';
 /** which site banners you closed, as banner id → the revision you closed (`BannerStack.tsx`) */
@@ -133,6 +137,20 @@ export const STORAGE_KEYS: readonly StorageKeyEntry[] = [
     purpose:
       'The room code of the multiplayer match this browser is in, so closing the tab by accident and reopening it rejoins the match instead of abandoning your alliance.',
     retention: 'Removed when the match ends or you leave it.',
+  },
+  {
+    key: AUTO_PROGRAMS_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'The autonomous programs you wrote, and which one Solo practice runs. They are kept only on this device.',
+    retention: 'Until you delete a program or clear your browser data.',
+  },
+  {
+    key: CAREER_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'Your season career: team name and number, robot upgrades, money and the event in progress. It is kept only on this device.',
+    retention: 'Until you end the career or clear your browser data.',
   },
   {
     key: DISCORD_INSTANCE_KEY,

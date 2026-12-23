@@ -19,6 +19,8 @@ export function ModeSelect({
   onRejoin,
   onFreeDrive,
   onSoloMatch,
+  onSeason,
+  onAutonomous,
   onRecordRun,
   onDuoRecord,
   onRanked,
@@ -39,6 +41,9 @@ export function ModeSelect({
   onRejoin: () => void;
   onFreeDrive: () => void;
   onSoloMatch: () => void;
+  /** career mode and the AUTO program editor; absent for a game that has neither */
+  onSeason?: () => void;
+  onAutonomous?: () => void;
   onRecordRun: () => void;
   onDuoRecord: () => void;
   onRanked: () => void;
@@ -159,6 +164,22 @@ export function ModeSelect({
               <span className="t">Free drive</span>
             </span>
           </button>
+
+          {/* BIOBUZZ only: both are written against this season's field and rules */}
+          {onSeason && (
+            <button className="ds-tile" onClick={onSeason}>
+              <span>
+                <span className="t">Modo carreira</span>
+              </span>
+            </button>
+          )}
+          {onAutonomous && (
+            <button className="ds-tile" onClick={onAutonomous}>
+              <span>
+                <span className="t">Programar autônomo</span>
+              </span>
+            </button>
+          )}
         </div>
       </section>
 

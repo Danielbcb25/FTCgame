@@ -7,6 +7,7 @@ import {
   type HudSnapshot,
   type IntroPlayer,
   type PerfSnapshot,
+  type SoloPlan,
 } from '../game';
 import { PerfHud } from './PerfHud';
 import { PERF_DISPLAY_LEVELS } from '../settings';
@@ -261,6 +262,8 @@ interface Props {
    * `GameModule.tutorial` ignores the flag entirely and plays an ordinary practice.
    */
   tutorial?: boolean;
+  /** a career match or a programmed AUTO, frozen at mount like `tutorial` (`SoloPlan`, game.ts) */
+  solo?: SoloPlan;
 }
 
 export function GameView({
@@ -277,6 +280,7 @@ export function GameView({
   onQueueAgain,
   onBackToLobby,
   tutorial = false,
+  solo,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // BIOBUZZ 3D SEAM: the box a 3D scene mounts its own canvas into, UNDER the 2D one
@@ -472,6 +476,7 @@ export function GameView({
         // no `tutorial` slot gets `undefined` and plays an ordinary free drive, which is the
         // right outcome for DECODE and Chain Reaction today.
         tutorial: runTutorial ? moduleFor(settings.game).tutorial : undefined,
+        solo: runTutorial ? undefined : solo,
       });
       controllerRef.current = controller;
       /* REGISTER THE TWO CALLBACKS HERE TOO, through refs. The effects below that keep them
@@ -922,7 +927,7 @@ export function GameView({
           lost={hud.resultLost}
           ranked={!!session?.ranked}
           eloResults={controllerRef.current?.getEloResults() ?? null}
-          canRematch={!session}
+          canRematch={!session && !solo?.onResult}
           onRematch={() => controllerRef.current?.rematch()}
           onRunAgain={onRestartRun}
           rematchVote={hud.rematch}

@@ -249,6 +249,17 @@ export class MatchAudio {
   }
 
   /**
+   * THE 1:00 "CHIME" (manual Table 9-1, added by Team Update 04): FLOWER ownership is unlocked. A
+   * field cue, so it sits on the match-sounds level with the buzzers. The manual's recording is not
+   * published, so this is a plain two-note door chime, synthesized like the effects below.
+   */
+  sfxChime(): void {
+    const v = this.gameVolume;
+    this.tone(1047, 1047, 0.5, 'sine', 0.42, 0, v);
+    this.tone(784, 784, 0.8, 'sine', 0.42, 0.32, v);
+  }
+
+  /**
    * MATCH FOUND — a rising three-note chime, deliberately unlike anything the match
    * itself makes. It has to cut through whatever the player is doing (browsing, or
    * driving a practice run) and read as "come back now", so it is a melodic figure

@@ -203,7 +203,26 @@ export function createBiobuzzBot(
 ): BotSeat & { peek(): string } {
   void world;
   const t = bbTierSpec(tier);
-  const mem: BbBotMemory = {
+  const mem = freshMemory(robotId, seed);
+  return {
+    step(w: World): RobotCommand {
+      const r = w.robots.find((x) => x.id === robotId);
+      if (!r) return ZERO;
+      const decide = mem.first || w.tick % BB_AI_DECIDE_TICKS === mem.phase;
+      if (decide) {
+        mem.first = false;
+        mem.last = decideCommand(w, r, t, mem);
+      }
+      return mem.last;
+    },
+    peek(): string {
+      return mem.note;
+    },
+  };
+}
+
+function freshMemory(robotId: number, seed: number): BbBotMemory {
+  return {
     // MIX THE SEAT INTO THE SEED, so two seats handed one match seed do not dither in lockstep.
     rngState: (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(robotId + 1, 0x85ebca6b)) | 0,
     salt: (Math.imul(seed | 0, 0x27d4eb2f) ^ Math.imul(robotId + 7, 0x165667b1)) >>> 0,
@@ -239,21 +258,120 @@ export function createBiobuzzBot(
     pressP: false,
     note: '',
   };
+}
+
+/**
+ * ONE THING TO DO, in WORLD coordinates — what a step of a programmed AUTO asks the driver for
+ * (`../auto/runner.ts`). The runner owns the order, the timeouts and "is it done"; this file owns
+ * how a robot gets there, so a programmed robot routes, brakes, escapes and lines up a shot with
+ * the same code a HARD bot does.
+ */
+export type BbGoal = {
+  /** 0..1 of the driver's top speed */
+  speed: number;
+  /** run the intake while doing it (COLLECT always does) */
+  intake: boolean;
+} & (
+  | { kind: 'hold' }
+  | { kind: 'turn'; heading: number }
+  | { kind: 'drive'; x: number; y: number; heading: number | null }
+  | { kind: 'collect' }
+  | { kind: 'shoot' }
+  | { kind: 'park' }
+);
+
+/** how close a programmed DRIVE stops, and how square a programmed heading is held (rad) */
+export const BB_GOAL_TOL = 1.5;
+export const BB_GOAL_AIM = 0.05;
+
+/** SEAT A PROGRAMMED DRIVER: `setGoal` whenever the step changes, `step` once per tick. */
+export function createBiobuzzGoalDriver(
+  robotId: number,
+  seed: number,
+): BotSeat & { setGoal(g: BbGoal): void; peek(): string } {
+  const hard = bbTierSpec('hard');
+  const mem = freshMemory(robotId, seed);
+  let goal: BbGoal = { kind: 'hold', speed: 1, intake: false };
   return {
+    setGoal(g: BbGoal): void {
+      if (g.kind !== goal.kind) {
+        mem.target = null;
+        mem.stage = null;
+        mem.aimWait = 0;
+        mem.hist.length = 0;
+      }
+      goal = g;
+      mem.first = true; // a new step is acted on this tick, not at the next decision
+    },
     step(w: World): RobotCommand {
       const r = w.robots.find((x) => x.id === robotId);
       if (!r) return ZERO;
-      const decide = mem.first || w.tick % BB_AI_DECIDE_TICKS === mem.phase;
-      if (decide) {
+      if (mem.first || w.tick % BB_AI_DECIDE_TICKS === mem.phase) {
         mem.first = false;
-        mem.last = decideCommand(w, r, t, mem);
+        const speedCap = clamp(goal.speed, 0.1, 1) * hard.speedCap;
+        mem.last = decideGoal(w, r, { ...hard, speedCap, aimTol: BB_GOAL_AIM, entersNectar: false }, mem, goal);
       }
       return mem.last;
     },
-    peek(): string {
-      return mem.note;
-    },
+    peek: () => mem.note,
   };
+}
+
+function decideGoal(world: World, r: RobotState, t: BbAiTierSpec, mem: BbBotMemory, goal: BbGoal): RobotCommand {
+  const bb = world.biobuzz as BiobuzzState | undefined;
+  const phase = world.match.phase;
+  if (!bb || (phase !== 'auto' && phase !== 'teleop' && phase !== 'freeplay')) {
+    mem.hist.length = 0;
+    mem.escape = 0;
+    mem.note = 'off';
+    return ZERO;
+  }
+  mem.decisions++;
+  if (mem.escape > 0) {
+    mem.escape--;
+    recordHist(r, mem, true, false);
+    mem.note = `escape ${mem.escape}`;
+    return escapeCommand(r, t, mem);
+  }
+  const c = perceive(world, r, t, bb);
+  c.free = goal.kind === 'drive';
+  c.noFire = goal.kind !== 'shoot';
+  recordHist(r, mem, asksMotion(mem.last), asksTurn(mem.last));
+  if (goal.kind !== 'hold' && isStuck(mem)) {
+    startEscape(c, mem);
+    if (goal.kind === 'collect' && mem.target !== null) giveUpOn(world, mem, mem.target);
+    if (goal.kind === 'shoot') mem.badStands.push({ x: r.pos.x, y: r.pos.y, until: mem.decisions + BB_AI_STAND_COOLDOWN });
+    mem.note = 'stuck';
+    return escapeCommand(r, t, mem);
+  }
+  const buttons: BbAiButtons = { ...NO_BUTTONS, intake: goal.intake && r.hopper.length < c.cap };
+  switch (goal.kind) {
+    case 'hold':
+      mem.note = 'hold';
+      return command(c, { x: 0, y: 0 }, 0, 0, buttons);
+    case 'turn':
+      mem.note = 'turn';
+      return command(c, { x: 0, y: 0 }, 0, turnFor(r, goal.heading, t), buttons);
+    case 'drive':
+      mem.note = 'drive';
+      return route(c, mem, { x: goal.x, y: goal.y }, goal.heading, buttons, BB_GOAL_TOL);
+    case 'collect': {
+      mem.mode = 'collect';
+      const cands = candidates(c, mem);
+      if (cands.length === 0) {
+        trackTarget(c, mem, null);
+        mem.note = 'collect:none';
+        return command(c, { x: 0, y: 0 }, 0, 0, { ...buttons, intake: r.hopper.length < c.cap });
+      }
+      return collectRoute(c, mem, buttons, cands);
+    }
+    case 'shoot':
+      mem.mode = 'score';
+      return scoreRoute(c, mem, buttons);
+    case 'park':
+      mem.mode = 'park';
+      return parkRoute(c, mem, buttons);
+  }
 }
 
 function roll(mem: BbBotMemory): number {
@@ -316,6 +434,11 @@ interface Ctx {
   placeWindow: boolean;
   /** the FLOWER plan is live (`hoardingNow`) */
   hoard: boolean;
+  /** a PROGRAMMED step (`createBiobuzzGoalDriver`) that names its own destination: the AUTO
+   * own-half clamps do not apply, because the driver team wrote the coordinate down */
+  free?: boolean;
+  /** a programmed COLLECT keeps what it picks up: no shot on the move */
+  noFire?: boolean;
 }
 
 function perceive(world: World, r: RobotState, t: BbAiTierSpec, bb: BiobuzzState): Ctx {
@@ -1119,7 +1242,7 @@ function standFor(c: Ctx, mem: BbBotMemory, cell: ScoreTarget): Vec2 {
  */
 function turretFire(c: Ctx): boolean {
   const { r, t } = c;
-  if (!c.turreted || r.hopper.length === 0) return false;
+  if (c.noFire || !c.turreted || r.hopper.length === 0) return false;
   if (!mayFireAt(c)) return false;
   const cell = c.aimCell;
   if (!inEnvelope(c, r.pos)) return false;
@@ -1210,7 +1333,7 @@ function route(
   arriveTol: number,
 ): RobotCommand {
   const { r, t } = c;
-  let g = c.auto ? ownSide(c, goal) : goal;
+  let g = c.auto && !c.free ? ownSide(c, goal) : goal;
   let dx = g.x - r.pos.x;
   let dy = g.y - r.pos.y;
   let dist = hyp(dx, dy);
@@ -1325,8 +1448,8 @@ function route(
   // and a chassis that has DRIFTED toward it (an x-drive sliding, a shove) is steered back out:
   // G402 bills a corner 2 in over the line in contact with an opponent, and two robots working
   // the space under their own HIVES meet exactly there
-  if (c.auto && c.side * r.pos.x < c.fp.circ + 10 && dirX * c.side < 0) dirX = 0;
-  if (c.auto) {
+  if (c.auto && !c.free && c.side * r.pos.x < c.fp.circ + 10 && dirX * c.side < 0) dirX = 0;
+  if (c.auto && !c.free) {
     const lim = c.fp.circ * 0.75 + BB_AI_AUTO_MARGIN + 2;
     const inside = c.side * r.pos.x;
     if (inside < lim) dirX += c.side * clamp((lim - inside) / 4, 0, 1.5);

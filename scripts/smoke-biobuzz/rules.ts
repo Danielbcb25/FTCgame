@@ -28,6 +28,8 @@ import {
 import { flowerScore } from '../../src/games/biobuzz/flower';
 import { BIOBUZZ_BOT } from '../../src/games/biobuzz/ai';
 import { bbSettled } from '../../src/games/biobuzz/settle';
+import { BIOBUZZ_SIM } from '../../src/games/biobuzz/sim';
+import { capturePollen } from '../../src/games/biobuzz/elements';
 import { mkWorld as bbSettleWorld } from './harness';
 import {
   bbApplyScore,
@@ -1227,11 +1229,9 @@ function g402DrivenChecks(check: Check): void {
     }
 
     /**
-     * 6. HIT, BACK OFF, HIT AGAIN — TWO MAJORs (owner ruling 2026-09-22: "right now you can
-     *    only get penalized once for crossing and tapping a robot in auto"). The retreat is
-     *    held past `BB_G402_REARM_S`, which is what makes this a second instance rather than
-     *    the same one seen twice; scenario 1 above is the other half of the pair — a single
-     *    two-second shove, billed once.
+     * 6. HIT, BACK OFF, HIT AGAIN — ONE MAJOR: "MAJOR FOUL per MATCH" is one per team per
+     *    match (Table 10-6). The retreat is held past `BB_G402_REARM_S`, so this really is a
+     *    second instance and it is the cap, not the window, that holds it to one.
      */
     {
       const away = ticks(BB_G402_REARM_S + 0.15);
@@ -1247,8 +1247,8 @@ function g402DrivenChecks(check: Check): void {
           return new Map([[0, driveX(back ? -1 : 1)]]);
         },
       });
-      check(`G402 ${p}: hit, back off past the re-arm window, hit again — TWO MAJORs`,
-        d.redMajor === 2, `${d.redMajor} major, ${d.qualTicks} qualifying ticks`);
+      check(`G402 ${p}: hit, back off past the re-arm window, hit again — still ONE MAJOR (per MATCH, Table 10-6)`,
+        d.redMajor === 1, `${d.redMajor} major, ${d.qualTicks} qualifying ticks`);
       check(`G402 ${p}: ...and the victim still pays nothing for being hit twice`,
         d.blueMajor === 0, String(d.blueMajor));
     }
@@ -1792,16 +1792,29 @@ function penaltyChecks(check: Check): void {
     check('G402: ...and re-touching INSIDE the re-arm window is the same instance, not a second',
       soon.major.red === 1, String(soon.major.red));
 
-    // now stay away for longer than the window and cross again: a SECOND instance, and after
-    // the 2026-09-22 ruling a second MAJOR. This used to be capped at one for the whole match.
+    // now stay away for longer than the window and cross again: a SECOND instance, and still
+    // one MAJOR, because the violation is "per MATCH" (Table 10-6).
     place(w, 0, -20, 0);
     bill(w, ticks(BB_G402_REARM_S) + 2);
     place(w, 0, 20, 0);
     const again = bill(w, 10);
-    check('G402: re-crossing after the re-arm window IS billed again (owner ruling 2026-09-22)',
-      again.major.red === 2, String(again.major.red));
-    check('G402: ...so a repeat crosser owes two MAJORs, not one per MATCH',
-      again.pts.blue === 2 * BB_PTS.foulMajor, String(again.pts.blue));
+    check('G402: re-crossing after the re-arm window is NOT billed again: one MAJOR per MATCH (Table 10-6)',
+      again.major.red === 1 && again.pts.blue === BB_PTS.foulMajor, `${again.major.red} / ${again.pts.blue}`);
+
+    // ...but a replay recorded before `SIM_PATCH` 9 plays under the rule it was recorded with
+    const old = bare([
+      { id: 0, alliance: 'red' },
+      { id: 1, alliance: 'blue' },
+    ]);
+    old.simPatch = 8;
+    old.match.phase = 'auto';
+    place(old, 0, 20, 0);
+    place(old, 1, 32, 0);
+    bill(old, 10);
+    place(old, 0, -20, 0);
+    bill(old, ticks(BB_G402_REARM_S) + 2);
+    place(old, 0, 20, 0);
+    check('G402: ...under SIM_PATCH 8 (an older replay) the second crossing still bills', bill(old, 10).major.red === 2);
 
     // A robot on its OWN side, in contact, is not a G402 — but the one that came to it is.
     // 18 in of centre gap rather than 20: the default chassis is 15 in long with a 3-in
@@ -1809,14 +1822,12 @@ function penaltyChecks(check: Check): void {
     place(w, 0, -32, 0);
     place(w, 1, -14, 0);
     const own = bill(w, 10);
-    check('G402: contact on the CROSSER\'s own side is not a foul', own.major.red === 2, String(own.major.red));
+    check('G402: contact on the CROSSER\'s own side is not a foul', own.major.red === 1, String(own.major.red));
     check('G402: but the BLUE robot that crossed IS billed', own.major.blue === 1, String(own.major.blue));
 
     /**
-     * ONE OFFENDER, TWO VICTIMS — TWO MAJORs, after the 2026-09-22 ruling. The key names the
-     * (crosser, victim) pair, so crossing into two opponents at once is two instances of
-     * interference and is billed twice; the per-MATCH latch that used to collapse them to one
-     * is gone. Both blues are head-on, one ahead and one behind, at the same proven 12-in
+     * ONE OFFENDER, TWO VICTIMS — ONE MAJOR: "Only 1 MAJOR FOUL ... can be earned by a team in a
+     * single MATCH" (Table 10-6). Both blues are head-on, one ahead and one behind, at the same proven 12-in
      * centre gap the check above uses — a flank placement was tried first and does NOT make
      * contact at this footprint, which would have left this check passing for the wrong reason.
      */
@@ -1830,10 +1841,31 @@ function penaltyChecks(check: Check): void {
     place(twoVictims, 1, 32, 0);
     place(twoVictims, 2, 8, 0);
     const vv = bill(twoVictims, 30);
-    check('G402: one crosser against TWO opponents is TWO MAJORs — one per victim',
-      vv.major.red === 2, String(vv.major.red));
-    check('G402: ...so the victims are +40 between them',
-      vv.pts.blue === 2 * BB_PTS.foulMajor, String(vv.pts.blue));
+    check('G402: one crosser against TWO opponents is ONE MAJOR (Table 10-6)',
+      vv.major.red === 1 && vv.pts.blue === BB_PTS.foulMajor, `${vv.major.red} / ${vv.pts.blue}`);
+
+    // example A: CONTROLLING elements located on the opponent's side in AUTO
+    const take = (phase: 'auto' | 'teleop', x: number, patch?: number) => {
+      const tw = bare([{ id: 0, alliance: 'red' }]);
+      if (patch !== undefined) tw.simPatch = patch;
+      tw.match.phase = phase;
+      tw.match.phaseTimeLeft = 25;
+      tw.robots[0].hopper = [];
+      const el = BIOBUZZ_SIM.createWorld('match', 3, []).balls.find((b) => b.state.kind === 'ground' && b.color === 'yellow')!;
+      for (let k = 0; k < 2; k++) {
+        const b = { ...el, id: 900 + k, pos: { x, y: 0 }, state: { kind: 'ground' as const } };
+        tw.balls.push(b);
+        capturePollen(tw, tw.robots[0], b);
+        bill(tw, 2);
+      }
+      return { major: tw.match.fouls.red.major, hopper: tw.robots[0].hopper.length };
+    };
+    const theirs = take('auto', 20);
+    check('G402: red taking POLLEN from the blue half in AUTO is ONE MAJOR, however many it takes',
+      theirs.hopper === 2 && theirs.major === 1, JSON.stringify(theirs));
+    check('G402: ...from its own half it is legal', take('auto', -20).major === 0);
+    check('G402: ...and in TELEOP it is legal anywhere', take('teleop', 20).major === 0);
+    check('G402: ...and an older replay (SIM_PATCH 8) never billed it', take('auto', 20, 8).major === 0);
 
     /**
      * ...and an instance belongs to ONE offender: "a TEAM may not disrupt AUTO", and an FTC
@@ -2003,14 +2035,13 @@ function penaltyChecks(check: Check): void {
       `red=${hud.controlMajor.red} blue=${hud.controlMajor.blue}`);
 
     /**
-     * ...and a THIRD instance draws a THIRD MAJOR. Owner ruling 2026-09-22: the per-robot
-     * `g407billed` latch is gone and every STRATEGIC instance bills. Under clause (B) the
-     * second and each one after it qualifies, so three instances are two MAJORs.
+     * ...and a THIRD instance draws no more: "MAJOR FOUL and YELLOW CARD per MATCH, if
+     * STRATEGIC" is one MAJOR per robot per match (Table 10-6).
      */
     hold(4, 1);
     hold(5, BB_MOMENTARY_S + 0.5);
-    check('G407 STRATEGIC: a third instance draws a SECOND MAJOR — no per-MATCH cap (2026-09-22)',
-      majors() === 2 && w.match.scores.blue.foulPoints === 2 * BB_PTS.foulMajor,
+    check('G407 STRATEGIC: a third instance draws no second MAJOR — one per MATCH (Table 10-6)',
+      majors() === 1 && w.match.scores.blue.foulPoints === BB_PTS.foulMajor,
       `major=${majors()} pts=${w.match.scores.blue.foulPoints}`);
   }
 
@@ -2028,7 +2059,7 @@ function penaltyChecks(check: Check): void {
       `major=${held.major.blue} pts=${held.pts.red}`);
 
     /**
-     * ...and a SECOND sustained 6+ instance is a SECOND MAJOR (owner ruling 2026-09-22). The
+     * ...and a SECOND sustained 6+ instance is still ONE MAJOR (per MATCH, Table 10-6). The
      * pile has to drop below six and climb back: `qualified6` is the tick the streak crosses
      * `BB_MOMENTARY_S`, so holding six for a minute stays one instance.
      */
@@ -2036,11 +2067,11 @@ function penaltyChecks(check: Check): void {
     bill(w, ticks(1));
     w.robots[0].hopper = Array(6).fill('yellow');
     const twice = bill(w, ticks(BB_MOMENTARY_S + 0.5));
-    check('G407 STRATEGIC: a SECOND sustained 6+ instance bills a second MAJOR (2026-09-22)',
-      twice.major.blue === 2 && twice.pts.red === 2 * BB_PTS.foulMajor,
+    check('G407 STRATEGIC: a SECOND sustained 6+ instance bills no second MAJOR (Table 10-6)',
+      twice.major.blue === 1 && twice.pts.red === BB_PTS.foulMajor,
       `major=${twice.major.blue} pts=${twice.pts.red}`);
-    check('G407 STRATEGIC: ...and holding it there bills no third',
-      bill(w, ticks(2)).major.blue === 2, String(w.match.fouls.blue.major));
+    check('G407 STRATEGIC: ...and holding it there bills nothing more',
+      bill(w, ticks(2)).major.blue === 1, String(w.match.fouls.blue.major));
 
     // 6, for a SINGLE tick: not sustained, so no MAJOR — "a referee could not see it".
     const w2 = bare([{ id: 0, alliance: 'blue' }]);

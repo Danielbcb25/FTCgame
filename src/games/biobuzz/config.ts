@@ -612,6 +612,10 @@ export const BB_TIP_POLLEN: readonly number[] = [8, 7, 6, 3, 1, 0];
  * cue it is a MAJOR per nectar to the opponent — and the element still scores (§10.5.2). */
 export const BB_FLOWER_UNLOCK_S = 60;
 
+/** how far past the centre line an element must lie to be on the opponent's side for G402 (in).
+ * Like `BB_G402_CROSS_IN`: past a line the manual prints without a tolerance. APPROX */
+export const BB_G402_TAKE_IN = 2;
+
 // ── SCORING (§10.5, Table 10-2 p91; fouls Table 10-4 p92) ────────────────────
 
 /**

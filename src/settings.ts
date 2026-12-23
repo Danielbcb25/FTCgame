@@ -150,8 +150,12 @@ export function practiceSetups(
 ): { setups: RobotSetup[]; botTiers: Map<number, string> } {
   const botDriver = simModuleFor(game).bot;
   const opp: Alliance = s.alliance === 'blue' ? 'red' : 'blue';
+  // THE PARTNER TAKES THE OTHER ROLE. BIOBUZZ's anchors 1 and 3 are both BOTTOM and their two
+  // robots touch, so "anything but 1" put the partner against a player starting from 3. A custom
+  // pose is judged by where it is (canonical y; `bbAnchorCat`), not by the anchor it replaced.
+  const bottom = game === 'biobuzz' ? (s.startPose ? s.startPose.y < 0 : s.startIndex % 2 === 1) : s.startIndex === 1;
   const places: [id: number, alliance: Alliance, startIndex: number][] = [
-    [1, s.alliance, s.startIndex === 1 ? 0 : 1],
+    [1, s.alliance, bottom ? 0 : 1],
     [2, opp, 0],
     [3, opp, Math.min(1, startPoseCount(game) - 1)],
   ];

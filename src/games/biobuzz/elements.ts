@@ -4,6 +4,7 @@ import {
   BB_FLOWER_OPEN_R,
   BB_FLOWER_TOP_Z,
   BB_FLOWERS,
+  BB_G402_TAKE_IN,
   BB_HIVE_CELL_DY,
   BB_HIVE_OPEN_Z,
   BB_HIVE_UP_STAGED,
@@ -103,6 +104,11 @@ export function capturePollen(world: World, r: RobotState, ball: Artifact): bool
   // so it has to carry the element's real colour rather than a placeholder — a hopper full of
   // DECODE green under a BIOBUZZ robot is the kind of wrong that only shows up in a screenshot.
   r.hopper.push(ball.color);
+  // G402's example A: taken in AUTO from the opponent's side. Noted here, where the element's place
+  // is still known, and billed by `penalties.ts` later in this tick.
+  if (world.match.phase === 'auto' && world.biobuzz && ball.pos.x * (r.alliance === 'red' ? 1 : -1) > BB_G402_TAKE_IN) {
+    (world.biobuzz.held[r.id] ??= {}).g402take = true;
+  }
   r.lastIntakeAt = world.time;
   return true;
 }

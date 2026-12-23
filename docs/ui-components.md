@@ -10,7 +10,7 @@ new class is what gets written when the grep is inconclusive.
 `used 0` means the CSS is dead, or the class is composed at runtime from string pieces
 this scan cannot see. Both are worth a look.
 
-308 classes · 123 families · 0 with no reference found.
+321 classes · 125 families · 0 with no reference found.
 
 Composition rules — page/panel/row/dialog/list skeletons — are `docs/ui-standard.md` §6.
 The look and the depth model are `DESIGN.md`. This file is only the inventory.
@@ -40,8 +40,8 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-startpos` | src/ui/shell.css:6011 | 40 |
-| `.ds-startpos-canvas` | src/ui/shell.css:6545 | 6 |
+| `.ds-startpos` | src/ui/shell.css:6011 | 41 |
+| `.ds-startpos-canvas` | src/ui/shell.css:6545 | 7 |
 | `.ds-startpos-del` | src/ui/shell.css:6687 | 3 |
 | `.ds-startpos-inputs` | src/ui/shell.css:6604 | 3 |
 | `.ds-startpos-presets` | src/ui/shell.css:6669 | 3 |
@@ -84,6 +84,21 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 | `.ds-tut-pips` | src/ui/tutorial.css:105 | 1 |
 | `.ds-tut-step` | src/ui/tutorial.css:64 | 2 |
 | `.ds-tut-title` | src/ui/tutorial.css:74 | 2 |
+
+## `ds-auto` — 10
+
+| class | declared | used |
+|---|---|---|
+| `.ds-auto` | src/ui/shell.css:9484 | 13 |
+| `.ds-auto-code` | src/ui/shell.css:9538 | 1 |
+| `.ds-auto-errors` | src/ui/shell.css:9549 | 2 |
+| `.ds-auto-field` | src/ui/shell.css:9499 | 1 |
+| `.ds-auto-help` | src/ui/shell.css:9544 | 3 |
+| `.ds-auto-num` | src/ui/shell.css:9532 | 1 |
+| `.ds-auto-step` | src/ui/shell.css:9510 | 3 |
+| `.ds-auto-step-acts` | src/ui/shell.css:9526 | 1 |
+| `.ds-auto-step-main` | src/ui/shell.css:9525 | 1 |
+| `.ds-auto-steps` | src/ui/shell.css:9503 | 1 |
 
 ## `ds-closed` — 9
 
@@ -166,10 +181,10 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-form` | src/ui/shell.css:4022 | 41 |
+| `.ds-form` | src/ui/shell.css:4022 | 42 |
 | `.ds-form-alt` | src/ui/shell.css:4071 | 2 |
 | `.ds-form-aside` | src/ui/shell.css:4134 | 1 |
-| `.ds-form-err` | src/ui/shell.css:4056 | 16 |
+| `.ds-form-err` | src/ui/shell.css:4056 | 17 |
 | `.ds-form-hint` | src/ui/shell.css:4060 | 13 |
 | `.ds-form-switch` | src/ui/shell.css:4112 | 3 |
 
@@ -221,12 +236,12 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-panel` | src/ui/shell.css:1997 | 395 |
-| `.ds-panel-body` | src/ui/shell.css:2054 | 104 |
+| `.ds-panel` | src/ui/shell.css:1997 | 451 |
+| `.ds-panel-body` | src/ui/shell.css:2054 | 115 |
 | `.ds-panel-foot` | src/ui/shell.css:2128 | 3 |
-| `.ds-panel-h` | src/ui/shell.css:2171 | 83 |
+| `.ds-panel-h` | src/ui/shell.css:2171 | 98 |
 | `.ds-panel-open` | src/ui/shell.css:2307 | 2 |
-| `.ds-panel-title` | src/ui/shell.css:2241 | 89 |
+| `.ds-panel-title` | src/ui/shell.css:2241 | 104 |
 
 ## `ds-bind` — 5
 
@@ -329,6 +344,14 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 | `.ds-subnav-btn` | src/ui/shell.css:746 | 2 |
 | `.ds-subnav-layout` | src/ui/shell.css:1407 | 1 |
 
+## `ds-career` — 3
+
+| class | declared | used |
+|---|---|---|
+| `.ds-career-foot` | src/ui/shell.css:9565 | 1 |
+| `.ds-career-side` | src/ui/shell.css:9559 | 1 |
+| `.ds-career-sides` | src/ui/shell.css:9554 | 1 |
+
 ## `ds-linked` — 3
 
 | class | declared | used |
@@ -408,8 +431,8 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-field` | src/ui/shell.css:2209 | 70 |
-| `.ds-field-row` | src/ui/shell.css:2098 | 8 |
+| `.ds-field` | src/ui/shell.css:2209 | 88 |
+| `.ds-field-row` | src/ui/shell.css:2098 | 20 |
 
 ## `ds-fold` — 2
 
@@ -429,7 +452,7 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-hint` | src/ui/shell.css:2134 | 189 |
+| `.ds-hint` | src/ui/shell.css:2134 | 199 |
 | `.ds-hint-caption` | src/ui/shell.css:4259 | 1 |
 
 ## `ds-homestats` — 2
@@ -492,22 +515,22 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-seg` | src/ui/shell.css:524 | 27 |
+| `.ds-seg` | src/ui/shell.css:524 | 29 |
 | `.ds-seg-dot` | src/ui/shell.css:6128 | 1 |
 
 ## `ds-sub` — 2
 
 | class | declared | used |
 |---|---|---|
-| `.ds-sub` | src/ui/shell.css:1766 | 27 |
+| `.ds-sub` | src/ui/shell.css:1766 | 30 |
 | `.ds-sub-row` | src/ui/shell.css:1791 | 3 |
 
 ## `ds-table` — 2
 
 | class | declared | used |
 |---|---|---|
-| `.ds-table` | src/ui/shell.css:2257 | 29 |
-| `.ds-table-scroll` | src/ui/shell.css:2646 | 16 |
+| `.ds-table` | src/ui/shell.css:2257 | 43 |
+| `.ds-table-scroll` | src/ui/shell.css:2646 | 23 |
 
 ## `ds-tileset` — 2
 
@@ -576,19 +599,19 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-btn` | src/ui/shell.css:653 | 237 |
+| `.ds-btn` | src/ui/shell.css:653 | 266 |
 
 ## `ds-checkline` — 1
 
 | class | declared | used |
 |---|---|---|
-| `.ds-checkline` | src/ui/shell.css:2152 | 6 |
+| `.ds-checkline` | src/ui/shell.css:2152 | 8 |
 
 ## `ds-chip` — 1
 
 | class | declared | used |
 |---|---|---|
-| `.ds-chip` | src/ui/shell.css:1562 | 25 |
+| `.ds-chip` | src/ui/shell.css:1562 | 30 |
 
 ## `ds-clickable` — 1
 
@@ -642,13 +665,13 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-empty` | src/ui/shell.css:2300 | 41 |
+| `.ds-empty` | src/ui/shell.css:2300 | 45 |
 
 ## `ds-fields` — 1
 
 | class | declared | used |
 |---|---|---|
-| `.ds-fields` | src/ui/shell.css:5114 | 10 |
+| `.ds-fields` | src/ui/shell.css:5114 | 12 |
 
 ## `ds-friends` — 1
 
@@ -660,7 +683,7 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-h1` | src/ui/shell.css:85 | 17 |
+| `.ds-h1` | src/ui/shell.css:85 | 20 |
 
 ## `ds-h2` — 1
 
@@ -678,7 +701,7 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-input` | src/ui/shell.css:1817 | 67 |
+| `.ds-input` | src/ui/shell.css:1817 | 72 |
 
 ## `ds-key` — 1
 
@@ -702,7 +725,7 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-loading` | src/ui/shell.css:2301 | 30 |
+| `.ds-loading` | src/ui/shell.css:2301 | 31 |
 
 ## `ds-lobbies` — 1
 
@@ -834,13 +857,13 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-segs` | src/ui/shell.css:2372 | 18 |
+| `.ds-segs` | src/ui/shell.css:2372 | 20 |
 
 ## `ds-select` — 1
 
 | class | declared | used |
 |---|---|---|
-| `.ds-select` | src/ui/shell.css:2368 | 18 |
+| `.ds-select` | src/ui/shell.css:2368 | 22 |
 
 ## `ds-server` — 1
 
@@ -894,7 +917,7 @@ The look and the depth model are `DESIGN.md`. This file is only the inventory.
 
 | class | declared | used |
 |---|---|---|
-| `.ds-tile` | src/ui/shell.css:1911 | 8 |
+| `.ds-tile` | src/ui/shell.css:1911 | 10 |
 
 ## `ds-tiles` — 1
 

@@ -35,6 +35,8 @@ import { setShellState } from './shellState';
  * it. Splitting HERE rather than per panel is what makes it one boundary instead of seven, and
  * it takes `AdminAnalytics`'s own `lazy()` with it as a nested chunk.
  */
+const CareerMode = lazy(() => import('./CareerMode').then((m) => ({ default: m.CareerMode })));
+const AutoEditor = lazy(() => import('./AutoEditor').then((m) => ({ default: m.AutoEditor })));
 const Admin = lazy(() => import('./Admin').then((m) => ({ default: m.Admin })));
 import { Announcements } from './Announcements';
 import { AccountReset } from './AccountReset';
@@ -114,11 +116,16 @@ import { chainDisclaimerSeen, markChainDisclaimerSeen } from '../chainDisclaimer
 import { startSelectionLegal } from './startPositions';
 import { setPadNavPrefs } from '../input/padNav';
 import { LoadBoundary } from './LoadBoundary';
+import { practiceAutoPlan } from './autoPlan';
+import type { SoloPlan } from '../game';
 import { setViewBindings } from '../games/biobuzz/graphics/viewKey';
 
 type Screen =
   | 'home'
   | 'modes'
+  /** `/season`: career mode, and `/autonomous`: the AUTO program editor (BIOBUZZ) */
+  | 'season'
+  | 'autonomous'
   | 'configure'
   | 'records'
   | 'lobby'
@@ -209,6 +216,10 @@ function screenSuffix(screen: Screen, a: RouteArgs): string {
       return '';
     case 'modes':
       return '/modes';
+    case 'season':
+      return '/season';
+    case 'autonomous':
+      return '/autonomous';
     case 'configure':
       return `/configure/${isConfigureSection(a.sub) ? a.sub : 'robot'}`;
     case 'records':
@@ -290,6 +301,8 @@ function parseScreen(rest: string): { screen: Screen } & RouteArgs {
   if (rest.startsWith('/stats')) return at('records', { sub: 'career' });
 
   if (rest.startsWith('/modes')) return at('modes');
+  if (rest.startsWith('/season')) return at('season');
+  if (rest.startsWith('/autonomous')) return at('autonomous');
   if (rest.startsWith('/lobby')) return at('lobby');
   /* ⚠️ THE DISCORD LOBBY BROWSER NEEDS A CASE HERE OR IT IS A WRITE-ONLY ROUTE. `screenSuffix`
      pushes `/discord-lobbies` and the canonicalise effect puts it in the address bar, but with
@@ -379,6 +392,8 @@ function devRouteFor(game: GameId, rest: string): ComponentType | null {
 function navFor(screen: Screen): ShellNav {
   switch (screen) {
     case 'modes':
+    case 'season':
+    case 'autonomous':
     case 'game':
     case 'lobby':
     case 'discordlobbies':
@@ -1674,7 +1689,28 @@ export function App() {
   const exitGame = (): void => {
     leaveSession();
     setTutorialRun(false);
-    navigate('home');
+    // a career match and an AUTO test go back to the screen that started them
+    const back = soloRun?.back ?? 'home';
+    setSoloRun(null);
+    navigate(back);
+  };
+
+  /** the career match or programmed AUTO the next `/game` mount plays, with the settings it is
+   *  played on. Never saved: the player's own robot and seats are untouched by a career match. */
+  const [soloRun, setSoloRun] = useState<{ settings: GameSettings; plan: SoloPlan; back?: Screen } | null>(null);
+  // MENU is not the only way out of a match: the browser's Back and WATCH REPLAY leave it too, and
+  // a run left behind here would be what the next Solo practice opened
+  useEffect(() => {
+    if (screen !== 'game' && screen !== 'replay') setSoloRun(null);
+  }, [screen]);
+  const startSolo = (run: { settings: GameSettings; plan: SoloPlan; back?: Screen }): void => {
+    // one game at a time, exactly as `guardStart` has it
+    if (loadActiveGame()) {
+      setBlockedByActive(true);
+      return;
+    }
+    setSoloRun(run);
+    navigate('game');
   };
 
   /**
@@ -1911,11 +1947,18 @@ export function App() {
   if (screen === 'game') {
     return fullScreen(
       <GameView
-        settings={settings}
+        settings={(session ? null : soloRun?.settings) ?? settings}
+        solo={session ? undefined : soloRun?.plan}
         session={session}
         signedIn={signedIn}
         onExit={exitGame}
-        onSettingsChange={update}
+        // `GameView` saves its whole `settings` object with one field changed, and a solo run's
+        // object carries the CAREER robot and seats: keep only the field it can change
+        onSettingsChange={(s) => {
+          if (!soloRun || session) return update(s);
+          setSoloRun({ ...soloRun, settings: { ...soloRun.settings, mobileLayout: s.mobileLayout } });
+          update({ ...settings, mobileLayout: s.mobileLayout });
+        }}
         editLayout={editMobileLayout}
         tutorial={tutorialRun}
         onRestartRun={sessionKind === 'record' && !sessionCoop ? restartRun : undefined}
@@ -2092,7 +2135,7 @@ export function App() {
         preloadReplay={replayObj ?? undefined}
         viewerRobotId={replayObj ? replayRobot : null}
         adminMatchId={isAdmin ? replayMatch : null}
-        onClose={() => (replayObj ? navigate('home') : navigate('records'))}
+        onClose={() => navigate(replayObj ? (soloRun?.back ?? 'home') : 'records')}
       />
     );
   }
@@ -2223,10 +2266,16 @@ export function App() {
           }
           onSoloMatch={() =>
             guardStart(() => {
-              update({ ...settings, mode: 'match' });
-              navigate('game');
+              const s = { ...settings, mode: 'match' as const };
+              update(s);
+              const plan = settings.game === 'biobuzz' ? practiceAutoPlan() : null;
+              // a program is written from its own anchor; the player's saved start is not touched
+              if (plan) startSolo({ settings: plan.startIndex === null ? s : { ...s, startIndex: plan.startIndex, startPose: null }, plan: plan.plan });
+              else navigate('game');
             })
           }
+          onSeason={settings.game === 'biobuzz' ? () => navigate('season') : undefined}
+          onAutonomous={settings.game === 'biobuzz' ? () => navigate('autonomous') : undefined}
           onRecordRun={() => guardStart(() => navigate('record'))}
           onDuoRecord={() => guardStart(() => navigate('duorecord'))}
           onRanked={() => guardStart(() => navigate('matchmaking'))}
@@ -2240,6 +2289,31 @@ export function App() {
           onTutorial={moduleFor(settings.game).tutorial ? startTutorial : undefined}
         />
       )}
+      {(screen === 'season' || screen === 'autonomous') &&
+        (settings.game === 'biobuzz' ? (
+          <LoadBoundary what="this screen" fallback={<div className="ds-loading">Carregando…</div>}>
+            {screen === 'season' ? (
+              <CareerMode
+                settings={settings}
+                onPlay={(run) => startSolo({ ...run, back: 'season' })}
+                onAutonomous={() => navigate('autonomous')}
+              />
+            ) : (
+              <AutoEditor
+                settings={settings}
+                onPlay={(run) => startSolo({ ...run, back: 'autonomous' })}
+              />
+            )}
+          </LoadBoundary>
+        ) : (
+          <div className="ds-empty">
+            <p className="big">Só na temporada BIOBUZZ</p>
+            <p>O modo carreira e o autônomo programável usam o campo e as regras de BIOBUZZ.</p>
+            <button className="ds-btn primary" onClick={() => selectGame('biobuzz')}>
+              Mudar para BIOBUZZ
+            </button>
+          </div>
+        ))}
       {/* one-time "this sim isn't realistic" disclaimer for Chain Reaction */}
       {showChainDisclaimer && (
         <OverlayDialog title="Chain Reaction in DSIM" onClose={dismissChainDisclaimer}>

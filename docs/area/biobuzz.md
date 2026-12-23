@@ -1,4 +1,4 @@
-<!-- governs: src/games/biobuzz/**, scripts/smoke-biobuzz/** -->
+<!-- governs: src/games/biobuzz/**, src/career/**, scripts/smoke-biobuzz/** -->
 # GAME: BIOBUZZ
 
 > **Status 2026-09-17:** the placeholder wording below predates kickoff; the 2D game is a full scored
@@ -1662,7 +1662,14 @@ KINEMATICALLY and must stay that way: `state.kind` is DERIVED from height and mo
 so a driven fixture that hand-tags a row `flight` has it re-tagged before the next penalty pass
 reads it, and the run then measures the tagger instead of the rule.
 
-## 2026-09-22 — NEITHER G402 NOR G407 IS CAPPED PER MATCH ANY MORE
+## 2026-12-23 — G402 AND G407 ARE CAPPED PER MATCH AGAIN (`SIM_PATCH` 9)
+
+This fork follows the manual (TU14, Tables 10-4 and 10-6): each is ONE MAJOR per robot per MATCH,
+latched on `bb.held[id].g402billed` / `g407billed`. G402 also bills example A, a robot that takes
+an element from the opponent's half in AUTO (`held.g402take`). Replays stamped below 9 keep the
+ruling below.
+
+## 2026-09-22 — NEITHER G402 NOR G407 IS CAPPED PER MATCH ANY MORE (superseded for patch 9 and up)
 
 Owner ruling, superseding both "per MATCH" readings of Table 10-4: "right now you can only get
 penalized once for crossing and tapping a robot in auto. Fix that. Also overpossession
@@ -1683,6 +1690,20 @@ penalties." Both per-robot latches are gone from `penalties.ts`.
   second hit the owner reported, which is the worse direction to be wrong in.
 - The rules lane's `bill()` now advances `world.time`, because `step.ts` does and the window is
   measured against it. A fixture with a frozen clock holds every window open forever.
+
+---
+
+# PROGRAMMED AUTO AND CAREER (`auto/`, `src/career/`)
+
+- `auto/program.ts` is the language, `auto/runner.ts` turns a program into commands through the AI's
+  own goal driver, `auto/simulate.ts` is the editor's preview. Programs are written in the BLUE
+  frame; red runs them rotated 180°.
+- A runner is a command source like a bot: it reads the world and never writes it.
+- A program whose last step is `estacionar` keeps that goal to the buzzer, because PARK is assessed
+  at the end of AUTO and a partner can push a finished robot out.
+- `src/career/` is plain JSON and pure functions. The player's own matches run in the real sim;
+  the others are drawn from `matchTable.ts`, which `scripts/careertable.ts` measures in the real
+  sim. Rebuild that table after a change that moves scores.
 
 ---
 

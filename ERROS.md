@@ -1,0 +1,28 @@
+# Lista de erros
+
+Erros achados ao testar esta versão (23/12/2026), com a situação de cada um. “Original” é um
+problema que já existia no dsim (commit `e049032c`); “novo” nasceu nesta versão.
+
+| # | Origem | Erro | Como apareceu | Situação |
+|---|---|---|---|---|
+| 1 | Original | No Solo practice de BIOBUZZ, quem começa em BOTTOM · SIDE WALL (ou numa posição própria desse lado) nasce encostado no parceiro: distância 0 entre os dois robôs. | Teste `CAREER: nobody starts inside anybody` | Corrigido em `src/settings.ts`: o parceiro vai para o outro lado |
+| 2 | Original | G402 cobrava um MAJOR por batida. O manual diz “MAJOR FOUL per MATCH”, no máximo 1 por equipe por partida (Tabelas 10-4 e 10-6). | Comparação com o manual (TU14) | Corrigido em `penalties.ts`; replays antigos seguem a regra antiga |
+| 3 | Original | G407 STRATEGIC cobrava um MAJOR a cada ocorrência, com o mesmo limite de 1 por partida no manual. | Comparação com o manual | Corrigido em `penalties.ts` |
+| 4 | Original | G402, exemplo A: pegar elementos do lado adversário durante o AUTO não gerava falta. | Comparação com o manual | Corrigido em `elements.ts` e `penalties.ts` |
+| 5 | Original | Faltava o aviso sonoro de 1:00 (“Chime”, Tabela 9-1, Team Update 04). | Comparação com o manual | Corrigido em `game.ts` e `audio.ts`; som sintetizado, porque o oficial não foi publicado |
+| 6 | Novo | O bloco “Coletor” era criado como “desligado”, que já é o estado inicial: não fazia nada. | Teste do G402 com programa | Corrigido em `AutoEditor.tsx` |
+| 7 | Novo | Um salvamento de carreira danificado (evento sem equipes ou sem seleção) era aceito e quebraria a tela. | Teste `CAREER: ...nor one whose event lost a part` | Corrigido em `career/model.ts` |
+| 8 | Novo | Mudar os controles de toque durante uma partida da carreira gravaria o robô da carreira nas configurações do jogador. | Revisão do código | Corrigido em `App.tsx` |
+| 9 | Novo | Um robô que terminava o programa estacionado e era empurrado pelo parceiro não voltava: PARK 0 no fim do AUTO. | Partida de teste 3D com parceiro (semente 12) | Corrigido em `auto/runner.ts`; teste `AUTOPROG: a parked robot that is pushed out parks again` |
+| 10 | Novo | Sair de uma partida da carreira pelo Voltar do navegador ou por WATCH REPLAY deixava a partida guardada, e o próximo Solo practice a abria. | Revisão do código; o caminho do Voltar foi conferido no navegador | Corrigido em `App.tsx` |
+| 11 | Novo | `auto/runner.ts` quebrava se fosse o primeiro módulo importado (importação circular entre `sim.ts` e `ai/`). O aplicativo não era afetado. | Script de teste | Corrigido em `auto/runner.ts` |
+
+## Limites conhecidos
+
+Não são erros a corrigir, mas a partida não reproduz isto do manual:
+
+- Cartões amarelo e vermelho, que dependem do árbitro.
+- G411 (reter elementos). Contar só a quantidade puniria quem pontua no GARDEN dentro da regra.
+- G403 a G406, que tratam de construção e de conduta fora do que o simulador representa.
+- Nas partidas da carreira entre outras equipes, o placar é sorteado de partidas entre robôs de IA já
+  jogadas no dsim (`src/career/matchTable.ts`), porque simular todas levaria tempo demais.
