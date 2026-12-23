@@ -162,6 +162,10 @@ export class ServerSession implements NetSession {
   /** recent snapshot inter-arrival gaps (ms) — feeds snapHz + jitter */
   private readonly snapGaps: number[] = [];
 
+  get tabHosted(): boolean {
+    return this.transport.tabHosted === true;
+  }
+
   constructor(
     private readonly transport: Transport,
     /**

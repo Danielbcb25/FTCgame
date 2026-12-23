@@ -1204,7 +1204,27 @@
   /* the one display size in the app (the home wordmark), deliberately off the type scale;
      its line-height is still the single-line 1 */
   line-height: var(--ds-lh-tight);
+  margin: 0 0 var(--ds-s-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-s-4);
+}
+.ds-home-title .g {
+  color: var(--ds-warn);
+}
+.ds-home-title > svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+.ds-home-based {
   margin: 0 0 var(--ds-s-4);
+  color: var(--ds-mut);
+  font-size: var(--ds-t-md);
+}
+.ds-home-based a {
+  color: inherit;
 }
 /* game switcher (DECODE / Chain Reaction / BIOBUZZ) — centered under the title. The season
    changes every screen after it, so on home it is the shared `.ds-seg` at control size with a
@@ -9495,10 +9515,33 @@ input.admin-months {
   .ds-auto {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* stacked, the field comes first: it is what the steps are written on */
+  .ds-auto > .ds-panel:last-child {
+    order: -1;
+  }
 }
 .ds-auto-field {
   width: 100%;
   cursor: crosshair;
+  /* a drag on the field moves the robot, not the page */
+  touch-action: none;
+}
+.ds-auto-field.robot,
+.ds-auto-field.start {
+  cursor: grab;
+}
+.ds-auto-read {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-s-2);
+  margin: 0;
+  font-family: var(--ds-font-mono);
+}
+.ds-auto-scrub {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ds-accent);
 }
 .ds-auto-steps {
   display: flex;
@@ -9508,6 +9551,7 @@ input.admin-months {
   padding: 0;
 }
 .ds-auto-step {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -9517,10 +9561,122 @@ input.admin-months {
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-round);
   font-size: var(--ds-t-control);
+  cursor: pointer;
 }
 /* a step inside a repeat */
 .ds-auto-step.in {
   margin-left: var(--ds-s-5);
+}
+.ds-auto-step.deep {
+  margin-left: var(--ds-s-7);
+}
+.ds-auto-step.on {
+  border-color: var(--ds-accent);
+  background: var(--ds-you);
+}
+.ds-auto-step.live {
+  outline: 2px solid var(--ds-gold);
+}
+/* where a dragged block would land */
+.ds-auto-step.gap-before::before,
+.ds-auto-step.gap-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--ds-accent);
+}
+.ds-auto-step.gap-before::before {
+  bottom: 100%;
+}
+.ds-auto-step.gap-after::after {
+  top: 100%;
+}
+.ds-auto-grip {
+  color: var(--ds-mut);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.ds-auto-n {
+  min-width: 18px;
+  color: var(--ds-mut);
+  font-family: var(--ds-font-mono);
+  text-align: right;
+}
+.ds-auto-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+/* the block families: the icon carries the colour, the words never depend on it */
+.ds-auto-ico {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ds-round-sm);
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  font-weight: 700;
+}
+.g-move .ds-auto-ico {
+  background: var(--ds-blue-chip);
+  color: var(--ds-blue-chip-ink);
+}
+.g-item .ds-auto-ico {
+  background: var(--ds-gold);
+  color: var(--ds-gold-ink);
+}
+.g-flow .ds-auto-ico {
+  background: var(--ds-award);
+  color: var(--ds-award-ink);
+}
+.ds-auto-palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-s-1);
+}
+.ds-auto-adds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--ds-s-2);
+}
+.ds-auto-palette .cap {
+  color: var(--ds-mut);
+  font-size: var(--ds-t-md);
+}
+.ds-auto-add {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-s-2);
+  padding: var(--ds-s-2);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-round);
+  background: var(--ds-panel);
+  color: var(--ds-ink);
+  font: inherit;
+  font-size: var(--ds-t-md);
+  text-align: left;
+  cursor: pointer;
+}
+.ds-auto-add:hover {
+  background: var(--ds-tile);
+}
+.ds-auto-add b,
+.ds-auto-add small {
+  display: block;
+}
+.ds-auto-add small {
+  color: var(--ds-mut);
+  font-size: var(--ds-t-sm);
 }
 .ds-auto-step-main,
 .ds-auto-step-acts {
@@ -9564,4 +9720,66 @@ input.admin-months {
 }
 .ds-career-foot {
   margin-block: var(--ds-s-5);
+}
+
+/* ---- LAN matches and tournaments (LanHub.tsx) -------------------------- */
+.ds-lan-steps,
+.ds-lan-players {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-lan-steps li,
+.ds-lan-players li,
+.ds-lan-next {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-s-2) var(--ds-s-3);
+  padding: var(--ds-s-2) var(--ds-s-3);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-round);
+}
+.ds-lan-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-s-4);
+}
+.ds-lan-steps code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ds-lan-players li,
+.ds-lan-next {
+  justify-content: space-between;
+}
+.ds-lan-next {
+  padding: var(--ds-s-3) var(--ds-s-4);
+  border-color: var(--ds-accent);
+  background: var(--ds-you);
+}
+.ds-lan-score {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ds-s-2);
+}
+
+/* ---- online between browsers (OnlineHub.tsx) --------------------------- */
+.ds-online-code {
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-t-h2);
+  letter-spacing: 0.12em;
+}
+.ds-online-hand > summary {
+  cursor: pointer;
+  color: var(--ds-mut);
+}
+.ds-online-hand > .ds-lan-form {
+  margin-top: var(--ds-s-3);
 }

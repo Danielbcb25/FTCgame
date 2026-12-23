@@ -1,29 +1,30 @@
 /**
- * DSIM mark — a top-down robot with a raised barrel on a mint badge, echoing the
- * sim itself (drive a shooter around a 2D field). Self-contained (literal colors,
- * one gradient) so the same artwork doubles as `public/favicon.svg` — a favicon
- * file can't read the `--ds-*` vars, so these hexes are deliberate. Keep the two
- * files in sync. Scales crisply from a 20px header chip up. `aria-hidden` — the
- * wordmark beside it carries the name.
+ * The FTCgame mark: an FTC robot seen from above, four wheels and a chassis, with a PLAY triangle
+ * where its turret would be, on an amber badge. Self-contained (literal colours, one gradient) so
+ * the same artwork doubles as `public/favicon.svg`, which cannot read the `--ds-*` vars. Keep the
+ * two files in step, and rebuild the PNG icons with `scripts/icons.py` after a change.
+ * `aria-hidden`: the name beside it is the label.
  */
 export function Logo({ size = 24, radius = 7 }: { size?: number; radius?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="dsimGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#8fdcc2" />
-          <stop offset="1" stopColor="#366758" />
+        <linearGradient id="ftcgameGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#ffc53d" />
+          <stop offset="1" stopColor="#f0641e" />
         </linearGradient>
       </defs>
-      <rect width="32" height="32" rx={radius} fill="url(#dsimGrad)" />
-      <g stroke="#14332a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="32" height="32" rx={radius} fill="url(#ftcgameGrad)" />
+      <g fill="#1b2430">
+        {/* wheels */}
+        <rect x="4" y="6.5" width="4.4" height="7.6" rx="1.6" />
+        <rect x="23.6" y="6.5" width="4.4" height="7.6" rx="1.6" />
+        <rect x="4" y="17.9" width="4.4" height="7.6" rx="1.6" />
+        <rect x="23.6" y="17.9" width="4.4" height="7.6" rx="1.6" />
         {/* chassis */}
-        <rect x="7" y="10.5" width="18" height="14.5" rx="3.4" fill="none" />
-        {/* barrel */}
-        <line x1="16" y1="14.6" x2="16" y2="5.5" />
+        <rect x="9.8" y="5" width="12.4" height="22" rx="3.4" />
       </g>
-      {/* turret */}
-      <circle cx="16" cy="17.7" r="3.1" fill="#14332a" />
+      <path d="M13.2 12.2v7.6a.9.9 0 0 0 1.4.75l5.6-3.8a.9.9 0 0 0 0-1.5l-5.6-3.8a.9.9 0 0 0-1.4.75Z" fill="#ffc53d" />
     </svg>
   );
 }

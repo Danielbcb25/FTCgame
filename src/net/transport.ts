@@ -52,6 +52,8 @@ export interface Transport {
   onFail(cb: () => void): void;
   close(): void;
   readonly isOpen: boolean;
+  /** the room is in somebody's browser: there is no address to dial again after leaving it */
+  readonly tabHosted?: boolean;
 }
 
 const RECONNECT_DELAY_MS = 1000;

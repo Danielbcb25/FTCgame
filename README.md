@@ -15,15 +15,24 @@ Three games ("seasons") are playable:
 - **BIOBUZZ presented by RTX** (FTC 2026–27) — full match, scored and ranked,
   playable in 2D or 3D physics + view.
 
-## Esta versão (modo carreira e autônomo programável)
+## Esta versão: FTCgame
 
 Esta é uma versão modificada do [DSIM](https://github.com/genius0412/dsim), de Dohun Kim, feita a
 partir do commit `e049032c`. O simulador de partidas é o do dsim; foi acrescentado, em BIOBUZZ:
 
 - **Modo carreira** (Play → Modo carreira): uma equipe da Seletiva 1 ao FIRST Championship, com
   oficina, classificatórias, alianças e playoffs. Cada partida sua é jogada ou simulada no dsim.
-- **Programar autônomo** (Play → Programar autônomo): blocos ou código, simulação do AUTO no campo
-  e uso no Solo practice e na carreira.
+- **Programar autônomo** (Play → Programar autônomo): blocos de arrastar ou código, 9 lugares de
+  início (ou qualquer ponto legal da parede), um robô que você dirige para marcar posições e testar
+  arremessos, simulação do AUTO no campo e uso no Solo practice e na carreira.
+- **Partidas e torneios em LAN** (Play → Partidas e torneios): `npm run lan` em um computador, e os
+  outros entram pelo navegador na mesma rede. Todos contra todos, mata-mata ou alianças 2 contra 2; o
+  placar da partida entra sozinho no torneio. Sem o servidor, a tela guarda um torneio no aparelho e
+  você anota os placares.
+- **Online entre amigos (P2P)** (Play → Jogar com amigos): redes diferentes, sem servidor e sem conta. A
+  sala roda no navegador de quem cria, e os outros entram com um código ou um link. O serviço público
+  PeerJS só apresenta os navegadores; dá para entrar também trocando duas mensagens. Algumas redes
+  (celular, escola) não permitem a conexão direta.
 - **Regras revistas** com o manual da temporada 2026–27 (até o Team Update 14).
 
 O que foi testado e corrigido está em [ERROS.md](ERROS.md). Para rodar: `npm install`, depois

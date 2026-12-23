@@ -8,6 +8,7 @@ import {
   buyUpgrade,
   CAREER_NAME_MAX,
   eligible,
+  careerSpec,
   enterEvent,
   EVENTS,
   leaveEvent,
@@ -31,7 +32,7 @@ import {
   type PrepAction,
   type Team,
 } from '../career/model';
-import { autoDriverFor } from './autoPlan';
+import { autoDriverFor, withProgramStart } from './autoPlan';
 import { loadAutos } from './autoStore';
 import { loadCareer, saveCareer } from './careerStore';
 
@@ -289,7 +290,10 @@ function NextMatch({
 
   const program = loadAutos().programs.find((p) => p.id === career.autoId) ?? null;
   const autoDriver = autoDriverFor(program) ?? undefined;
-  const s = careerSettings(settings, career, m, (autoDriver ? program!.startIndex : null) ?? settings.startIndex);
+  // the player's own anchor, unless the program brings its start; seated for the career robot
+  const own = { startIndex: settings.startIndex, startPose: null, spec: careerSpec(career) };
+  const start = autoDriver && program ? withProgramStart(own, program) : own;
+  const s = careerSettings(settings, career, m, start.startIndex, start.startPose);
 
   const play = (): void =>
     onPlay({

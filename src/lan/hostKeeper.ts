@@ -38,7 +38,9 @@ export function keepHostedRoom(host: LanHost): void {
  * the moment of adoption is the one place that knows; a dead one is dropped and the screen
  * starts clean.
  */
-export function takeHostedRoom(): LanHost | null {
+export function takeHostedRoom(p2p = false): LanHost | null {
+  // the LAN screen and the online one each show only their own kind of room
+  if (held && held.p2p !== p2p) return null;
   const h = held;
   held = null;
   return h?.live ? h : null;

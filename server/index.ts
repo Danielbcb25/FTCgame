@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import v8 from 'node:v8';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
 import type { Client } from './room';
 import {
   createRoom,
@@ -25,6 +27,7 @@ import { persistMatch, persistDodges, persistBehaviour } from './persist';
 import { routeTarget } from './routing';
 import { SERVER_CHANNEL, isAlphaServer } from './channel';
 import { LAN_MODE, enforceLanPolicy } from './lanMode';
+import { LanTournament, handleTournament, lanUrls, roomOf } from './tournament';
 import { LAN_SIGNALLING, LAN_UPLOADS } from './lanUploads';
 import { LanSignalling } from './lanSignal';
 import { chargeStanding, rankedLock } from './standing';
@@ -954,6 +957,14 @@ function roomsHoldingCapacity(): number {
   let n = 0;
   for (const r of rooms.values()) if (r.holdsCapacity()) n++;
   return n;
+}
+
+/** the tournament of this network (`tournament.ts`). Null on every server that is not a LAN one */
+const lanTournament = LAN_MODE ? new LanTournament(joinPath(tmpdir(), `dsim-torneio-${process.env.PORT ?? '8787'}.json`), undefined, lanUrls(process.env.PORT ?? '8787')) : null;
+
+/** custom rooms WITH their codes, for the people on this network. LAN only: see `isPublicLive` */
+function lanRooms(): ReturnType<typeof roomOf>[] {
+  return [...rooms.values()].filter((r) => r.config.kind === 'versus').map((r) => roomOf(r.lobbySummary(), r.summary()));
 }
 
 function localLive(): LiveRoom[] {
@@ -2805,6 +2816,10 @@ const httpServer = createServer((req, res) => {
     }
     return;
   }
+  if (lanTournament && req.url?.split('?')[0] === '/api/tournament') {
+    handleTournament(req, res, lanTournament, lanRooms);
+    return;
+  }
   // public leaderboard / replay read API (GET /api/*)
   if (req.url?.startsWith('/api/')) {
     handleApi(req, res).catch((e) => {
@@ -3348,7 +3363,12 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         code,
         () => rooms.delete(code),
         cfg,
-        persistMatch,
+        lanTournament
+          ? (o) => {
+              if (o.config.kind === 'versus') lanTournament.report(code, o.result.score, o.participants);
+              return persistMatch(o);
+            }
+          : persistMatch,
         (uid) => userRoom.set(uid, code),
         (uid) => {
           if (userRoom.get(uid) === code) userRoom.delete(uid);

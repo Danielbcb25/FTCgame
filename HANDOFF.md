@@ -1,3 +1,20 @@
+# HANDOFF — 2026-12-23c (fork: online P2P, FTCgame name and logo)
+
+**State: green, on `main`.** Results: `ERROS.md`.
+
+- **Online P2P:** `/biobuzz/online` (`ui/OnlineHub.tsx`); rules in `docs/area/netcode.md`. Played between two origins on one machine; NOT yet between two networks.
+- **Name and logo:** `APP_NAME` is FTCgame; `Logo.tsx`, `favicon.svg` and `scripts/icons.py` hold the mark. The home credits DSIM and Dohun Kim, and the sponsor line reads "DSIM presented by", because Offset presents DSIM and not this version.
+- **Not renamed on purpose:** pages that talk about DSIM itself (Contributors, Privacy, Support, Download), `og.png`, and the canonical URL.
+
+# HANDOFF — 2026-12-23b (fork: AUTO editor round 2, LAN matches and tournaments)
+
+**State: green, on `main`.** Results: `ERROS.md`.
+
+- **AUTO editor:** named starts and `startPose` in the program, draggable blocks by category, "Mover robô" (drive the robot, add the pose as a step, test the shot), templates, playback.
+- **LAN:** `/biobuzz/torneio` (`ui/LanHub.tsx`), `src/tournament/`, `server/tournament.ts`. The server keeps ONE tournament, in a file in the system temp folder for 24 h.
+- **Gotcha:** who organises is a key in the browser that created it, or anyone on the hosting computer.
+- **Gotcha:** `LINKS.fork` is what the LAN guides clone; upstream has no tournaments.
+
 # HANDOFF — 2026-12-23 (fork: career mode, programmable AUTO, manual TU14 rules)
 
 **State: local fork of `e049032c`, not a git repo, nothing deployed.** Check results: `ERROS.md`.

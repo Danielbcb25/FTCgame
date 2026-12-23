@@ -1,4 +1,4 @@
-<!-- governs: src/games/biobuzz/**, src/career/**, scripts/smoke-biobuzz/** -->
+<!-- governs: src/games/biobuzz/**, src/career/**, src/tournament/**, scripts/smoke-biobuzz/** -->
 # GAME: BIOBUZZ
 
 > **Status 2026-09-17:** the placeholder wording below predates kickoff; the 2D game is a full scored
@@ -1693,7 +1693,7 @@ penalties." Both per-robot latches are gone from `penalties.ts`.
 
 ---
 
-# PROGRAMMED AUTO AND CAREER (`auto/`, `src/career/`)
+# PROGRAMMED AUTO, CAREER AND LAN TOURNAMENTS (`auto/`, `src/career/`, `src/tournament/`)
 
 - `auto/program.ts` is the language, `auto/runner.ts` turns a program into commands through the AI's
   own goal driver, `auto/simulate.ts` is the editor's preview. Programs are written in the BLUE
@@ -1704,6 +1704,14 @@ penalties." Both per-robot latches are gone from `penalties.ts`.
 - `src/career/` is plain JSON and pure functions. The player's own matches run in the real sim;
   the others are drawn from `matchTable.ts`, which `scripts/careertable.ts` measures in the real
   sim. Rebuild that table after a change that moves scores.
+- `auto/places.ts` names the places and starts, `auto/edit.ts` moves blocks (a repeat and its end are
+  one block), `auto/sandbox.ts` is the robot you drive to find a position. A program's `startPose` is
+  BLUE and is seated for the chassis when used, so it stays legal on another robot.
+- `src/tournament/model.ts` is the bracket: one pure `act()`, run by the LAN server
+  (`server/tournament.ts`, `/api/tournament`) and by the browser when there is none.
+- ⚠️ The LAN route lists rooms WITH their codes. It exists only when `LAN_MODE` is on; never serve it
+  from the cloud server.
+- ⚠️ A server room's code is LOWER case and a bracket's is upper. Compare through `report`/`roomOf`.
 
 ---
 

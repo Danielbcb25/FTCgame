@@ -63,10 +63,13 @@ function addresses() {
         /^10\./.test(a.address) ||
         /^192\.168\./.test(a.address) ||
         /^172\.(1[6-9]|2\d|3[01])\./.test(a.address);
-      out.push({ name, address: a.address, private: priv });
+      // VirtualBox, VMware and Hyper-V adapters have private addresses nobody else can reach
+      // (the same list as `server/tournament.ts`)
+      const virtual = /^(0a:00:27|08:00:27|00:50:56|00:0c:29|00:05:69|00:15:5d)/i.test(a.mac);
+      out.push({ name, address: a.address, private: priv && !virtual, virtual });
     }
   }
-  return out.sort((x, y) => Number(y.private) - Number(x.private));
+  return out.sort((x, y) => Number(y.private) - Number(x.private) || Number(x.virtual) - Number(y.virtual));
 }
 
 /**

@@ -28,8 +28,8 @@ export interface AutoSimInput {
 }
 
 export interface AutoSimResult {
-  /** where the robot went, one point every 6 ticks, WORLD frame */
-  path: Vec2[];
+  /** where the robot went and faced, one point every `PATH_S` seconds, WORLD frame */
+  path: (Vec2 & { h: number })[];
   log: StepLog[];
   leave: number;
   park: number;
@@ -55,6 +55,8 @@ export interface AutoSim {
   result(): AutoSimResult;
 }
 
+/** seconds between two points of `AutoSimResult.path` */
+export const PATH_S = 0.1;
 const SETTLE_TICKS = 5 * 60;
 const AUTO_TICKS = 30 * 60;
 
@@ -70,7 +72,7 @@ export function createAutoSim(input: AutoSimInput): AutoSim {
   const world = BIOBUZZ_SIM.createWorld('match', input.seed, [setup], undefined, input.physics);
   startMatch(world);
   const runner = createAutoRunner(0, input.steps, input.seed);
-  const path: Vec2[] = [];
+  const path: AutoSimResult['path'] = [];
   const calls: string[] = [];
   let after = 0;
   let ticks = 0;
@@ -87,7 +89,7 @@ export function createAutoSim(input: AutoSimInput): AutoSim {
     world.events.length = 0;
     const r = world.robots[0];
     if (world.match.phase === 'auto') {
-      if (ticks % 6 === 1) path.push({ x: r.pos.x, y: r.pos.y });
+      if (ticks % 6 === 1) path.push({ x: r.pos.x, y: r.pos.y, h: r.heading });
     } else if (++after >= SETTLE_TICKS || world.match.phase !== 'transition') done = true;
   };
 

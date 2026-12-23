@@ -22,7 +22,8 @@ import type { LobbyPlayer, RoomConfig } from '../net/protocol';
 import { DEFAULT_ROOM_CONFIG, encodeMsg } from '../net/protocol';
 import { coerceGameId, type GameId } from '../games/types';
 import { LanSignalClient } from '../net/lanSignalClient';
-import { acceptLanGuest, type LanLink } from '../net/lanPeer';
+import { acceptLanGuest, type LanLink, type LanSignalBus } from '../net/lanPeer';
+import type { HostSignals } from '../net/p2pSignal';
 import { HOST_SEAT, REFUSE_CLOSE_MS, type HostIn, type HostOut } from './hostProtocol';
 
 // the Worker needs this too (it reserves the room's host with it), so the constant lives in
@@ -46,6 +47,7 @@ const ROOM_BOOT_TIMEOUT_MS = 20_000;
  * `onMessage`. The lane hint is accepted and ignored, honestly — there is no wire to reorder.
  */
 class LoopbackTransport implements Transport {
+  readonly tabHosted = true;
   private messageCb: ((data: string) => void) | null = null;
   private openCb: (() => void) | null = null;
   private failCb: (() => void) | null = null;
@@ -147,7 +149,7 @@ export interface LanHostEvents {
  */
 export class LanHost {
   private worker: Worker | null = null;
-  private signals: LanSignalClient | null = null;
+  private signals: HostSignals | null = null;
   private readonly links = new Map<string, LanLink>();
   /** seats the room has already been told about, so a `join` seats exactly once */
   private readonly seated = new Set<string>();
@@ -163,7 +165,21 @@ export class LanHost {
   /** the code this room was claimed with, so a screen adopting it back can show it */
   private roomCode = '';
 
-  constructor(private events: LanHostEvents = {}) {}
+  /** `introduce`: who tells this room about its guests. The default is the cloud's LAN rendezvous */
+  constructor(
+    private events: LanHostEvents = {},
+    private readonly introduce: (() => HostSignals) | null = null,
+  ) {}
+
+  /** reached across the internet (`p2p.ts`) and not over this network */
+  get p2p(): boolean {
+    return this.introduce !== null;
+  }
+
+  /** bring in one guest introduced some other way than by code */
+  admitVia(bus: LanSignalBus, peer: string, timeoutMs: number): void {
+    if (this.toWorker) void this.admit(bus, peer, this.toWorker, timeoutMs);
+  }
 
   /**
    * Re-point the callbacks at whoever owns this host NOW.
@@ -230,7 +246,7 @@ export class LanHost {
     this.stopped = false;
     this.booted = false;
     this.roomConfig = config;
-    const signals = new LanSignalClient();
+    const signals: HostSignals = this.introduce ? this.introduce() : new LanSignalClient();
     this.signals = signals;
     // claim the code FIRST: if it is taken, or the account is missing, nothing else should
     // have been built yet
@@ -414,10 +430,10 @@ export class LanHost {
   }
 
   /** answer one guest and wire its channels to the Worker */
-  private async admit(signals: LanSignalClient, peer: string, toWorker: (m: HostIn) => void): Promise<void> {
+  private async admit(signals: LanSignalBus, peer: string, toWorker: (m: HostIn) => void, timeoutMs?: number): Promise<void> {
     let link: LanLink;
     try {
-      link = await acceptLanGuest(signals, peer);
+      link = await acceptLanGuest(signals, peer, { timeoutMs });
     } catch (e) {
       // the guest gave up or could not be reached; nothing to clean up — but SAY SO, on the
       // one machine that can see both halves of a failed introduction (the guest only ever

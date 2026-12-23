@@ -13,7 +13,9 @@
  * whichever game is currently loaded.
  */
 
-export const APP_NAME = 'DSIM';
+export const APP_NAME = 'FTCgame';
+/** the simulator this version is built on. Its name and author stay on the home screen (`NOTICE`) */
+export const BASED_ON = { name: 'DSIM', author: 'Dohun Kim' };
 /** One plain sentence saying what this is. Reused as the first sentence of the
  * meta description (`src/seo.ts`) — so it is also the line that shows up in a
  * search result and a pasted-link preview. The static copy in `index.html` and
@@ -24,6 +26,8 @@ export const APP_BLURB = 'An online driving simulator for FIRST Tech Challenge.'
 /** external links surfaced in the footer / download page */
 export const LINKS = {
   repo: 'https://github.com/genius0412/dsim',
+  /** THIS version: career mode, programmable AUTO and LAN tournaments. What a LAN host clones */
+  fork: 'https://github.com/Danielbcb25/FTCgame',
   discord: 'https://discord.gg/YB4tXnx7Pj',
   instagram: 'https://www.instagram.com/playdsim/',
   /** Ko-fi page - donations + the supporter membership tier. The Donate screen

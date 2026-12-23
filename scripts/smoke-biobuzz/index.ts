@@ -12,6 +12,8 @@ import { aiChecks, aiPerfChecks } from './ai';
 import { aiPlayChecks } from './aiplay';
 import { autoProgChecks } from './autoprog';
 import { careerChecks } from './career';
+import { tournamentChecks } from './tournament';
+import { onlineChecks } from './online';
 import { sponsorChecks } from './sponsor';
 import { renderChecks } from './render';
 import { tutorialChecks } from './tutorial';
@@ -55,7 +57,7 @@ import type { Check } from './harness';
  * `@dimforge/rapier2d-compat` resolves it asynchronously. The browser gets this from
  * `main.tsx`, which awaits it before rendering; the server gets it at boot. A headless script
  * has neither, so it awaits at the top — top-level, once, before any world is built. Every
- * check below is synchronous precisely so this is the only await in the suite and there is no
+ * check below is synchronous (all but ONLINE's, whose lane is awaited) precisely so this is the only await in the suite and there is no
  * ordering question about it.
  *
  * A THROW anywhere below is a suite-level failure, not a check failure. That is why each lane
@@ -64,7 +66,7 @@ import type { Check } from './harness';
  * "everything is broken".
  */
 
-const LANES: { name: string; fn: (c: Check) => void }[] = [
+const LANES: { name: string; fn: (c: Check) => void | Promise<void> }[] = [
   { name: 'CORE', fn: coreChecks },
   { name: 'SIM3D', fn: sim3dChecks },
   // Day 2 lane A: the DYNAMIC see-saw, the real FLOWER tube, and the two prediction worlds.
@@ -81,6 +83,10 @@ const LANES: { name: string; fn: (c: Check) => void }[] = [
   // the programmed AUTO (`src/games/biobuzz/auto`) and career mode (`src/career`)
   { name: 'AUTOPROG', fn: autoProgChecks },
   { name: 'CAREER', fn: careerChecks },
+  // LAN tournaments (`src/tournament`, `server/tournament.ts`): no game in it, but this is the
+  // runner that takes lanes
+  { name: 'TOURNAMENT', fn: tournamentChecks },
+  { name: 'ONLINE', fn: onlineChecks },
   { name: 'FIELD', fn: fieldChecks },
   // Table 10-2 scoring, the Section 11 fouls, the 1:00 cue, the HUD slice. Its own lane
   // because a RULES failure and a PHYSICS failure are different mornings, and because two
@@ -206,18 +212,19 @@ const check: Check = (name, ok, detail = '') => {
 };
 
 /** run one lane, counting a throw as a failure rather than as an aborted suite. */
-function lane(name: string, fn: (c: Check) => void): number {
+async function lane(name: string, fn: (c: Check) => void | Promise<void>): Promise<number> {
   console.log(`\n── ${name} ${'─'.repeat(Math.max(0, 60 - name.length))}`);
   const t0 = Date.now();
   try {
-    fn(check);
+    await fn(check);
   } catch (e) {
     check(`${name}: the lane ran to completion`, false, e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e));
   }
   return Date.now() - t0;
 }
 
-const timings = selected.map((l) => ({ name: l.name, ms: lane(l.name, l.fn) }));
+const timings: { name: string; ms: number }[] = [];
+for (const l of selected) timings.push({ name: l.name, ms: await lane(l.name, l.fn) });
 
 const laneTotal = timings.reduce((a, t) => a + t.ms, 0);
 const s = (ms: number) => `${(ms / 1000).toFixed(1)}s`;

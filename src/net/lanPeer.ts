@@ -68,6 +68,8 @@ export const LAN_DISCONNECT_GRACE_MS = 8_000;
 
 /** the signalling side, supplied by whatever owns the cloud socket */
 export interface LanSignalBus {
+  /** how to look for the other side. Only a match ACROSS networks sets it (`p2pSignal.ts`) */
+  readonly rtc?: RTCConfiguration;
   /** send one opaque blob to `peer` (the server forwards it verbatim) */
   signal(peer: string, data: string): void;
   /** register for blobs addressed to us; returns an unsubscribe */
@@ -226,7 +228,7 @@ export async function connectToLanHost(
   hostId: string,
   opts: { timeoutMs?: number } = {},
 ): Promise<LanLink> {
-  const pc = new RTCPeerConnection(rtcConfig);
+  const pc = new RTCPeerConnection(bus.rtc ?? rtcConfig);
   const control = pc.createDataChannel(CONTROL_LABEL, { ordered: true });
   const hot = pc.createDataChannel(HOT_LABEL, { ordered: false, maxRetransmits: 0 });
   // see `bufferEarly`: the host's first frame can land before the transport exists
@@ -304,7 +306,7 @@ export async function acceptLanGuest(
   guestId: string,
   opts: { timeoutMs?: number } = {},
 ): Promise<LanLink> {
-  const pc = new RTCPeerConnection(rtcConfig);
+  const pc = new RTCPeerConnection(bus.rtc ?? rtcConfig);
   wireIce(pc, bus, guestId);
   const diag = watchHandshake(pc);
 
@@ -416,6 +418,7 @@ export async function acceptLanGuest(
  * with the room code, which is a thing the player can actually do.
  */
 export class DataChannelTransport implements Transport {
+  readonly tabHosted = true;
   private messageCb: ((data: string) => void) | null = null;
   private openCb: (() => void) | null = null;
   private reopenCb: (() => void) | null = null;

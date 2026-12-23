@@ -1,3 +1,5 @@
+import type { StartPose } from '../../../types';
+import { coerceStartPose } from '../../../sim/spawn';
 import { BB_HALF_X, BB_HALF_Y } from '../config';
 
 /**
@@ -53,6 +55,8 @@ export interface AutoProgram {
   code: string;
   /** the start anchor it was written from, or null for "whatever Match setup says" */
   startIndex: number | null;
+  /** its own start, in the program's frame. Wins over `startIndex`; null for an anchor */
+  startPose: StartPose | null;
 }
 
 export const AUTO_MAX_STEPS = 60;
@@ -262,5 +266,7 @@ export function coerceProgram(raw: unknown): AutoProgram | null {
     name: name || 'Sem nome',
     code: r.code.slice(0, AUTO_MAX_CODE),
     startIndex: typeof si === 'number' && Number.isInteger(si) && si >= 0 && si <= 3 ? si : null,
+    // absent in a program saved before starts could be placed by hand
+    startPose: coerceStartPose(r.startPose),
   };
 }

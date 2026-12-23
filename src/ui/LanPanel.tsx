@@ -61,8 +61,8 @@ import { RoomFriendsLayout } from './Lobby';
  * resolve new versions, they are trying to run the thing.
  */
 const HOST_STEPS = [
-  { what: 'Clone the code', cmd: `git clone ${LINKS.repo}` },
-  { what: 'Open the code root', cmd: 'cd dsim' },
+  { what: 'Clone the code', cmd: `git clone ${LINKS.fork}` },
+  { what: 'Open the code root', cmd: 'cd FTCgame' },
   { what: 'Install once', cmd: 'npm ci' },
   { what: 'Host', cmd: 'npm run lan' },
 ] as const;

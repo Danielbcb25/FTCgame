@@ -112,6 +112,8 @@ export interface NetSession {
    * persist an "active game" record so the player can REJOIN this same match later */
   readonly room?: string;
   readonly clientId?: string;
+  /** the room lives in a browser (`Transport.tabHosted`), so a match we leave cannot be rejoined */
+  readonly tabHosted?: boolean;
   /** the SEAT'S SECRET — what a rejoin/abandon is actually checked against. Persisted with
    * the active-game record so a reclaim survives a reload. */
   readonly seatToken?: string;

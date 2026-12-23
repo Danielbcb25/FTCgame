@@ -36,6 +36,10 @@ import { setShellState } from './shellState';
  * it takes `AdminAnalytics`'s own `lazy()` with it as a nested chunk.
  */
 const CareerMode = lazy(() => import('./CareerMode').then((m) => ({ default: m.CareerMode })));
+/** the room code of an `/online?sala=` link, read before the address bar is tidied */
+const INVITED_ROOM = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('sala') ?? '');
+const OnlineHub = lazy(() => import('./OnlineHub').then((m) => ({ default: m.OnlineHub })));
+const LanHub = lazy(() => import('./LanHub').then((m) => ({ default: m.LanHub })));
 const AutoEditor = lazy(() => import('./AutoEditor').then((m) => ({ default: m.AutoEditor })));
 const Admin = lazy(() => import('./Admin').then((m) => ({ default: m.Admin })));
 import { Announcements } from './Announcements';
@@ -85,7 +89,7 @@ import { NoticeDialog } from './NoticeDialog';
 import type { ProfileTab } from './ProfileTabs';
 import { authEnabled } from '../lib/authClient';
 import { useLanEnabled } from './useLanEnabled';
-import { lanEnabled, gameServerConfigured, lanActive, setSelectedServer, selectedServer, selectedServerId, gameServerUrlWith } from '../net/env';
+import { lanEnabled, gameServerConfigured, lanActive, setSelectedServer, selectedServer, selectedServerId, gameServerUrlWith, roomServerUrlWith } from '../net/env';
 import { roomJoinRegion } from '../net/roomRegion';
 import { ServerMenu } from './ServerMenu';
 import type { MatchResultInfo, NetSession } from '../net/session';
@@ -116,7 +120,9 @@ import { chainDisclaimerSeen, markChainDisclaimerSeen } from '../chainDisclaimer
 import { startSelectionLegal } from './startPositions';
 import { setPadNavPrefs } from '../input/padNav';
 import { LoadBoundary } from './LoadBoundary';
-import { practiceAutoPlan } from './autoPlan';
+import type { LanJoin } from './LanHub';
+import { setPendingLanRoom, type PendingLanRoom } from '../lan/pending';
+import { practiceAutoPlan, withProgramStart } from './autoPlan';
 import type { SoloPlan } from '../game';
 import { setViewBindings } from '../games/biobuzz/graphics/viewKey';
 
@@ -126,6 +132,10 @@ type Screen =
   /** `/season`: career mode, and `/autonomous`: the AUTO program editor (BIOBUZZ) */
   | 'season'
   | 'autonomous'
+  /** `/torneio`: matches and tournaments on a LAN */
+  | 'tournament'
+  /** `/online`: rooms between browsers on different networks, with no game server */
+  | 'online'
   | 'configure'
   | 'records'
   | 'lobby'
@@ -220,6 +230,10 @@ function screenSuffix(screen: Screen, a: RouteArgs): string {
       return '/season';
     case 'autonomous':
       return '/autonomous';
+    case 'tournament':
+      return '/torneio';
+    case 'online':
+      return '/online';
     case 'configure':
       return `/configure/${isConfigureSection(a.sub) ? a.sub : 'robot'}`;
     case 'records':
@@ -303,6 +317,8 @@ function parseScreen(rest: string): { screen: Screen } & RouteArgs {
   if (rest.startsWith('/modes')) return at('modes');
   if (rest.startsWith('/season')) return at('season');
   if (rest.startsWith('/autonomous')) return at('autonomous');
+  if (rest.startsWith('/torneio')) return at('tournament');
+  if (rest.startsWith('/online')) return at('online');
   if (rest.startsWith('/lobby')) return at('lobby');
   /* ⚠️ THE DISCORD LOBBY BROWSER NEEDS A CASE HERE OR IT IS A WRITE-ONLY ROUTE. `screenSuffix`
      pushes `/discord-lobbies` and the canonicalise effect puts it in the address bar, but with
@@ -394,6 +410,8 @@ function navFor(screen: Screen): ShellNav {
     case 'modes':
     case 'season':
     case 'autonomous':
+    case 'tournament':
+    case 'online':
     case 'game':
     case 'lobby':
     case 'discordlobbies':
@@ -1079,7 +1097,8 @@ export function App() {
   /** enter a networked game: remember it (for rejoin + the single-game guard), then
    * show the game screen. Solo play never calls this (it has no session). */
   const beginSession = (s: NetSession, kind: ActiveGameRef['kind'], coop = false): void => {
-    if (s.room && s.clientId) {
+    // a room in somebody's browser has no server to redial, so no "Rejoin match" for it
+    if (s.room && s.clientId && !s.tabHosted) {
       const ref: ActiveGameRef = {
         room: s.room,
         region: s.region,
@@ -1304,12 +1323,13 @@ export function App() {
    * already know the host region (the Watch Live cards, a friend's match, the
    * admin list) pass it; the code box looks it up first.
    */
-  const spectateRoom = (code: string, region?: string): void => {
+  /** `lan`: the room is on the LAN server this device is connected to, not on the cloud */
+  const spectateRoom = (code: string, region?: string, lan = false): void => {
     let transport: WebSocketTransport;
     try {
       const r = roomJoinRegion(region, selectedServer()?.region ?? '');
       transport = new WebSocketTransport(
-        gameServerUrlWith(r ? { room: code, region: r } : { room: code }),
+        lan ? roomServerUrlWith({ room: code }) : gameServerUrlWith(r ? { room: code, region: r } : { room: code }),
       );
     } catch {
       return;
@@ -1321,7 +1341,29 @@ export function App() {
       setSessionKind(null); // spectating — no run of our own to restart
       navigate('game');
     });
+    if (lan) setRoomBack('tournament');
     lobby.spectate(code);
+  };
+
+  /** into a room reached browser to browser. The room says which game it is once we are in */
+  const enterP2pRoom = (room: PendingLanRoom, name: string): void => {
+    setPendingLanRoom(room);
+    setPendingAutoJoin({ room: room.code, config: { kind: 'versus', game: settingsRef.current.game } });
+    setPendingLanName(name);
+    setRoomBack('online');
+    navigate('lobby');
+  };
+
+  /** into a room listed on the LAN screen: its season, the bracket's side, and back there after */
+  const joinLanMatch = (j: LanJoin): void => {
+    if (settingsRef.current.game !== j.game) selectGame(j.game);
+    guardStart(() => {
+      if (j.alliance && settingsRef.current.alliance !== j.alliance) update({ ...settingsRef.current, alliance: j.alliance });
+      setPendingAutoJoin({ room: j.room, config: { kind: 'versus', game: j.game } });
+      setPendingLanName(j.name);
+      setRoomBack('tournament');
+      navigate('lobby');
+    });
   };
 
   /** Controls → "Customize touch controls": drop into Free Drive with the on-screen
@@ -1690,11 +1732,14 @@ export function App() {
     leaveSession();
     setTutorialRun(false);
     // a career match and an AUTO test go back to the screen that started them
-    const back = soloRun?.back ?? 'home';
+    const back = soloRun?.back ?? roomBack ?? 'home';
     setSoloRun(null);
+    setRoomBack(null);
     navigate(back);
   };
 
+  /** where leaving a room goes when it was opened from a screen that wants its player back */
+  const [roomBack, setRoomBack] = useState<Screen | null>(null);
   /** the career match or programmed AUTO the next `/game` mount plays, with the settings it is
    *  played on. Never saved: the player's own robot and seats are untouched by a career match. */
   const [soloRun, setSoloRun] = useState<{ settings: GameSettings; plan: SoloPlan; back?: Screen } | null>(null);
@@ -2018,7 +2063,8 @@ export function App() {
            * between them and the only thing they wanted, which is the other lobby, and Modes
            * in the embed is mostly entries that need an account they cannot have.
            */
-          navigate(inActivity && discordGroupId ? 'discordlobbies' : 'modes');
+          setRoomBack(null);
+          navigate(roomBack ?? (inActivity && discordGroupId ? 'discordlobbies' : 'modes'));
         }}
         config={auto?.config}
         signedIn={signedIn}
@@ -2270,7 +2316,7 @@ export function App() {
               update(s);
               const plan = settings.game === 'biobuzz' ? practiceAutoPlan() : null;
               // a program is written from its own anchor; the player's saved start is not touched
-              if (plan) startSolo({ settings: plan.startIndex === null ? s : { ...s, startIndex: plan.startIndex, startPose: null }, plan: plan.plan });
+              if (plan) startSolo({ settings: withProgramStart(s, plan.program), plan: plan.plan });
               else navigate('game');
             })
           }
@@ -2282,12 +2328,30 @@ export function App() {
           onCustomRoom={() => guardStart(() => navigate('lobby'))}
           onWatch={() => navigate('watch')}
           onLan={() => navigate('lan')}
+          onTournament={() => navigate('tournament')}
+          onOnline={() => navigate('online')}
           compete={!inActivity}
           /* THE FIRST-RUN OFFER. Absent once the device flag is set, and absent for a game with
              no tutorial — `ModeSelect` renders nothing for it either way, so the page loses a
              section rather than gaining a disabled tile. */
           onTutorial={moduleFor(settings.game).tutorial ? startTutorial : undefined}
         />
+      )}
+      {screen === 'tournament' && (
+        <LoadBoundary what="this screen" fallback={<div className="ds-loading">Carregando…</div>}>
+          <LanHub
+            settings={settings}
+            displayName={handle}
+            onJoin={joinLanMatch}
+            onWatch={(room) => spectateRoom(room, undefined, true)}
+            onConnect={lanOn ? () => navigate('lan') : undefined}
+          />
+        </LoadBoundary>
+      )}
+      {screen === 'online' && (
+        <LoadBoundary what="this screen" fallback={<div className="ds-loading">Carregando…</div>}>
+          <OnlineHub settings={settings} displayName={handle} invited={INVITED_ROOM} guard={guardStart} onEnter={enterP2pRoom} />
+        </LoadBoundary>
       )}
       {(screen === 'season' || screen === 'autonomous') &&
         (settings.game === 'biobuzz' ? (

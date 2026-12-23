@@ -16,6 +16,7 @@ const SAMPLES: AutoProgram[] = [
     id: 'exemplo-ciclo',
     name: 'Ciclo e estaciona',
     startIndex: 0,
+    startPose: null,
     code: [
       '# atira o que já está no robô, depois coleta e atira',
       'estacionar_faltando(5)',
@@ -30,7 +31,32 @@ const SAMPLES: AutoProgram[] = [
     id: 'exemplo-seguro',
     name: 'Sai e estaciona',
     startIndex: 0,
+    startPose: null,
     code: ['# 8 pontos garantidos: LEAVE e PARK', 'velocidade(60)', 'dirigir(44, 30)', 'estacionar()'].join('\n'),
+  },
+];
+
+/** what “Novo programa” offers. Each one with a goal scores it as written, from the start it carries */
+export const AUTO_TEMPLATES: Omit<AutoProgram, 'id'>[] = [
+  { name: 'Em branco', startIndex: 0, startPose: null, code: '' },
+  ...SAMPLES.map(({ name, code, startIndex, startPose }) => ({ name, code, startIndex, startPose })),
+  {
+    name: 'Atira e sai do caminho',
+    startIndex: null,
+    startPose: { x: 11, y: 62, headingDeg: 270 },
+    code: ['# para um parceiro que precisa do meio do campo', 'atirar()', 'dirigir(40, 25)', 'esperar(3)', 'estacionar()'].join('\n'),
+  },
+  {
+    name: 'Começa perto do público',
+    startIndex: null,
+    startPose: { x: 46, y: -62, headingDeg: 90 },
+    code: ['estacionar_faltando(5)', 'atirar()', 'repetir(3)', '  coletar(3)', '  atirar()', 'fim'].join('\n'),
+  },
+  {
+    name: 'Espera o parceiro',
+    startIndex: null,
+    startPose: { x: 62, y: 5, headingDeg: 180 },
+    code: ['# deixa o parceiro atirar primeiro', 'esperar(6)', 'atirar()', 'estacionar_faltando(5)', 'coletar(4)', 'atirar()'].join('\n'),
   },
 ];
 

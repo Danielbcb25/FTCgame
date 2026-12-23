@@ -15,6 +15,8 @@ export function ModeSelect({
   multiplayer,
   signedIn,
   onLan,
+  onTournament,
+  onOnline,
   activeGame,
   onRejoin,
   onFreeDrive,
@@ -51,6 +53,10 @@ export function ModeSelect({
   onWatch: () => void;
   /** host or join a game on this network (docs/lan-selfhost.md) */
   onLan: () => void;
+  /** the LAN server's matches and tournaments, or a tournament kept on this device */
+  onTournament: () => void;
+  /** rooms between browsers on different networks, with no game server */
+  onOnline: () => void;
   /**
    * START THE TUTORIAL — absent when the active game has no tutorial, in which case this page
    * shows nothing about one.
@@ -183,6 +189,21 @@ export function ModeSelect({
         </div>
       </section>
 
+      {/* PEER TO PEER, so it works in a build with no game server. Not in a Discord Activity: the
+          embed's CSP blocks both the introduction service and the connection. */}
+      {!inActivity && (
+        <section className="ds-tileset">
+          <p className="ds-tileset-label">Online · sem servidor</p>
+          <div className="ds-tiles">
+            <button className="ds-tile" onClick={onOnline}>
+              <span>
+                <span className="t">Jogar com amigos (P2P)</span>
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Online — ranked + score-attack records (need the game server / sign-in) */}
       {compete && (
       <section className="ds-tileset">
@@ -276,15 +297,23 @@ export function ModeSelect({
           machine to be on this network — which a cross-origin iframe in a voice channel with
           people in four countries is not. The screen's only remedy is a sign-in that cannot
           happen, so the tile is a dead end and is not offered, exactly like the Compete set. */}
-      {lanOn && !inActivity && (
+      {!inActivity && (
         <section className="ds-tileset">
           <p className="ds-tileset-label">LAN · same network</p>
           <div className="ds-tiles">
-            <button className="ds-tile" onClick={onLan}>
+            {/* a tournament can also be kept with no server at all, so this one is always here */}
+            <button className="ds-tile" onClick={onTournament}>
               <span>
-                <span className="t">Host or join</span>
+                <span className="t">Partidas e torneios</span>
               </span>
             </button>
+            {lanOn && (
+              <button className="ds-tile" onClick={onLan}>
+                <span>
+                  <span className="t">Host or join</span>
+                </span>
+              </button>
+            )}
           </div>
         </section>
       )}

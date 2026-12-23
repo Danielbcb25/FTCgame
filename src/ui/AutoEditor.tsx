@@ -1,27 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSettings, SoloPlan } from '../game';
-import type { Alliance, World } from '../types';
-import { DEFAULT_ASSISTS } from '../sim/spawn';
-import { BB_HALF_X, BB_HALF_Y, BB_START_POSES, BB_VIEW_MARGIN, bbAnchorName } from '../games/biobuzz/config';
-import { BIOBUZZ_SIM } from '../games/biobuzz/sim';
+import type { Alliance } from '../types';
 import { initPhysics3d } from '../games/biobuzz/sim3d/engine';
-import { drawBiobuzzField } from '../games/biobuzz/drawField';
-import { drawBiobuzzRobot } from '../games/biobuzz/drawRobot';
 import {
   AUTO_MAX_CODE,
   AUTO_MAX_NAME,
-  AUTO_MAX_REPEAT,
   AUTO_VERBS,
   formatProgram,
   parseProgram,
   type AutoProgram,
   type AutoStep,
-  type StepKind,
 } from '../games/biobuzz/auto/program';
-import { createAutoSim, type AutoSimResult } from '../games/biobuzz/auto/simulate';
+import { sideName, START_PLACES, startPlaceOf, startPoseOf } from '../games/biobuzz/auto/places';
+import { createAutoSim, PATH_S, type AutoSimResult } from '../games/biobuzz/auto/simulate';
 import type { StepEnd } from '../games/biobuzz/auto/runner';
-import { autoDriverFor } from './autoPlan';
-import { loadAutos, MAX_PROGRAMS, newProgramId, saveAutos, type AutoStore } from './autoStore';
+import { AutoField, type FieldTool } from './AutoField';
+import { AutoSteps, BLOCKS } from './AutoSteps';
+import { autoDriverFor, withProgramStart } from './autoPlan';
+import { AUTO_TEMPLATES, loadAutos, MAX_PROGRAMS, newProgramId, saveAutos, type AutoStore } from './autoStore';
 
 /**
  * THE AUTO PROGRAM EDITOR — blocks and code over one program, and the 30 seconds it produces.
@@ -33,35 +29,8 @@ import { loadAutos, MAX_PROGRAMS, newProgramId, saveAutos, type AutoStore } from
  * The simulation is the match simulator itself (`createAutoSim`), run in slices.
  */
 
-const SPAN = (Math.max(BB_HALF_X, BB_HALF_Y) + BB_VIEW_MARGIN) * 2;
-const CANVAS = 420;
-
-const LABEL: Record<Exclude<StepKind, 'comment'>, string> = {
-  drive: 'Dirigir até',
-  turn: 'Girar para',
-  collect: 'Coletar até ter',
-  shoot: 'Atirar tudo na HIVE',
-  wait: 'Esperar',
-  intake: 'Coletor',
-  speed: 'Velocidade',
-  park: 'Estacionar',
-  parkAt: 'Estacionar quando faltarem',
-  repeat: 'Repetir',
-  end: 'Fim do repetir',
-};
-
-const ADD: { k: Exclude<StepKind, 'comment' | 'end'>; make: AutoStep[] }[] = [
-  { k: 'drive', make: [{ k: 'drive', x: 36, y: 0, deg: null }] },
-  { k: 'turn', make: [{ k: 'turn', deg: 180 }] },
-  { k: 'collect', make: [{ k: 'collect', n: 4 }] },
-  { k: 'shoot', make: [{ k: 'shoot' }] },
-  { k: 'park', make: [{ k: 'park' }] },
-  { k: 'parkAt', make: [{ k: 'parkAt', s: 5 }] },
-  { k: 'repeat', make: [{ k: 'repeat', n: 2 }, { k: 'end' }] },
-  { k: 'wait', make: [{ k: 'wait', s: 1 }] },
-  { k: 'speed', make: [{ k: 'speed', pct: 60 }] },
-  { k: 'intake', make: [{ k: 'intake', on: true }] },
-];
+/** the four anchors programs were written from before starts had places, by index */
+const START_ANCHOR = ['Parede do fundo', 'Parede do público', 'Lateral, perto do fundo', 'Lateral, perto do público'];
 
 const END_TEXT: Record<StepEnd, string> = {
   ok: 'concluído',
@@ -69,106 +38,6 @@ const END_TEXT: Record<StepEnd, string> = {
   vazio: 'nada para fazer',
   interrompido: 'interrompido',
 };
-
-/** a number field that lets a half-typed value ("-", "") exist, and commits only a legal one */
-function NumBox({ value, min, max, step = 1, label, onChange }: { value: number; min: number; max: number; step?: number; label: string; onChange: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const legal = (t: string): boolean => t.trim() !== '' && Number.isFinite(Number(t)) && Number(t) >= min && Number(t) <= max && (step % 1 !== 0 || Number.isInteger(Number(t)));
-  return (
-    <input
-      className="ds-input ds-auto-num"
-      type="number"
-      value={text}
-      min={min}
-      max={max}
-      step={step}
-      aria-label={label}
-      aria-invalid={!legal(text)}
-      onChange={(e) => {
-        setText(e.target.value);
-        if (legal(e.target.value)) onChange(Number(e.target.value));
-      }}
-      onBlur={() => setText(String(value))}
-    />
-  );
-}
-
-function StepFields({ step, set }: { step: AutoStep; set: (s: AutoStep) => void }) {
-  switch (step.k) {
-    case 'drive':
-      return (
-        <>
-          <span>x</span>
-          <NumBox label="x em polegadas" value={step.x} min={-Math.floor(BB_HALF_X)} max={Math.floor(BB_HALF_X)} step={0.5} onChange={(x) => set({ ...step, x })} />
-          <span>y</span>
-          <NumBox label="y em polegadas" value={step.y} min={-Math.floor(BB_HALF_Y)} max={Math.floor(BB_HALF_Y)} step={0.5} onChange={(y) => set({ ...step, y })} />
-          <label className="ds-checkline">
-            <input type="checkbox" checked={step.deg !== null} onChange={(e) => set({ ...step, deg: e.target.checked ? 0 : null })} />
-            ângulo
-          </label>
-          {step.deg !== null && <NumBox label="ângulo em graus" value={step.deg} min={-360} max={360} step={0.5} onChange={(deg) => set({ ...step, deg })} />}
-        </>
-      );
-    case 'turn':
-      return (
-        <>
-          <NumBox label="ângulo em graus" value={step.deg} min={-360} max={360} step={0.5} onChange={(deg) => set({ ...step, deg })} />
-          <span>graus</span>
-        </>
-      );
-    case 'collect':
-      return (
-        <>
-          <NumBox label="quantidade no robô" value={step.n} min={1} max={4} onChange={(n) => set({ ...step, n })} />
-          <span>no robô</span>
-        </>
-      );
-    case 'wait':
-    case 'parkAt':
-      return (
-        <>
-          <NumBox label="segundos" value={step.s} min={step.k === 'wait' ? 0 : 1} max={step.k === 'wait' ? 30 : 29} step={0.5} onChange={(s) => set({ ...step, s })} />
-          <span>s</span>
-        </>
-      );
-    case 'speed':
-      return (
-        <>
-          <NumBox label="porcentagem" value={step.pct} min={10} max={100} onChange={(pct) => set({ ...step, pct })} />
-          <span>%</span>
-        </>
-      );
-    case 'repeat':
-      return (
-        <>
-          <NumBox label="vezes" value={step.n} min={1} max={AUTO_MAX_REPEAT} onChange={(n) => set({ ...step, n })} />
-          <span>vezes</span>
-        </>
-      );
-    case 'intake':
-      return (
-        <select className="ds-select" aria-label="estado do coletor" value={step.on ? 'on' : 'off'} onChange={(e) => set({ ...step, on: e.target.value === 'on' })}>
-          <option value="on">ligado</option>
-          <option value="off">desligado</option>
-        </select>
-      );
-    default:
-      return null;
-  }
-}
-
-/** the `end` that closes the `repeat` at `i`, or the `repeat` an `end` at `i` closes */
-function pairOf(steps: readonly AutoStep[], i: number): number {
-  const dir = steps[i].k === 'repeat' ? 1 : -1;
-  let depth = 0;
-  for (let j = i; j >= 0 && j < steps.length; j += dir) {
-    if (steps[j].k === 'repeat') depth += dir;
-    if (steps[j].k === 'end') depth -= dir;
-    if (depth === 0) return j;
-  }
-  return -1;
-}
 
 export function AutoEditor({
   settings,
@@ -187,7 +56,12 @@ export function AutoEditor({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const runId = useRef(0);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [tool, setTool] = useState<FieldTool>('path');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [refused, setRefused] = useState(false);
+  /** the playback of a finished simulation: which point of its path, and whether it is running */
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
 
   const prog = store.programs.find((p) => p.id === id) ?? null;
   const parsed = useMemo(() => parseProgram(prog?.code ?? ''), [prog?.code]);
@@ -203,24 +77,23 @@ export function AutoEditor({
     setProgress(null);
     setResult(null);
     setError(null);
+    setPlaying(false);
+    setFrame(0);
+    setRefused(false);
   };
   const patch = (p: Partial<AutoProgram>): void => {
     if (!prog) return;
-    if (p.code !== undefined || p.startIndex !== undefined) stale();
+    if (p.code !== undefined || p.startIndex !== undefined || p.startPose !== undefined) stale();
     commit({ ...store, programs: store.programs.map((q) => (q.id === prog.id ? { ...q, ...p } : q)) });
   };
   const select = (next: string | null): void => {
     stale();
     setConfirmDelete(false);
+    setSelected(null);
     setId(next);
   };
-  const add = (from: AutoProgram | null): void => {
-    const p: AutoProgram = {
-      id: newProgramId(),
-      name: (from ? `${from.name} (cópia)` : `Programa ${store.programs.length + 1}`).slice(0, AUTO_MAX_NAME),
-      code: from?.code ?? 'atirar()\nestacionar()',
-      startIndex: from ? from.startIndex : 0,
-    };
+  const add = (from: Omit<AutoProgram, 'id'>): void => {
+    const p: AutoProgram = { ...from, id: newProgramId(), name: from.name.slice(0, AUTO_MAX_NAME) };
     commit({ ...store, programs: [...store.programs, p] });
     select(p.id);
   };
@@ -232,95 +105,42 @@ export function AutoEditor({
   };
 
   // ── blocks ────────────────────────────────────────────────────────────────
-  /** write steps back as text, if they are still a program: a move that would tear a repeat is refused */
-  const write = (steps: AutoStep[]): boolean => {
+  /** write steps back as text, if they are still a program: one past the limits is refused */
+  const write = (steps: AutoStep[], next: number | null = selected): boolean => {
     const code = formatProgram(steps);
-    if (parseProgram(code).errors.length > 0) return false;
+    if (parseProgram(code).errors.length > 0) {
+      setRefused(true);
+      return false;
+    }
     patch({ code });
+    setSelected(next);
     return true;
   };
-  const swapped = (i: number, d: 1 | -1): AutoStep[] | null => {
-    const s = [...parsed.steps];
-    if (i + d < 0 || i + d >= s.length) return null;
-    [s[i], s[i + d]] = [s[i + d], s[i]];
-    return parseProgram(formatProgram(s)).errors.length === 0 ? s : null;
-  };
-  const removeStep = (i: number): void => {
-    const k = parsed.steps[i].k;
-    const pair = k === 'repeat' || k === 'end' ? pairOf(parsed.steps, i) : i;
-    write(parsed.steps.filter((_, j) => j !== i && j !== pair));
-  };
 
-  // ── the field ─────────────────────────────────────────────────────────────
-  // no anchor of its own: the start the robot is configured with, custom pose included
-  const startIndex = prog?.startIndex ?? settings.startIndex;
-  const startPose = prog && prog.startIndex === null ? settings.startPose : null;
-  const world: World = useMemo(
-    () => BIOBUZZ_SIM.createWorld('match', 1, [{ id: 0, alliance, spec: settings.spec, assists: DEFAULT_ASSISTS, startIndex, startPose: startPose ?? undefined }]),
-    [alliance, settings.spec, startIndex, startPose],
-  );
-  const flip = alliance === 'red' ? -1 : 1;
-  const waypoints = useMemo(() => parsed.steps.flatMap((s) => (s.k === 'drive' ? [{ x: s.x, y: s.y }] : [])), [parsed.steps]);
+  // no start of its own: the one the robot is configured with, custom pose included
+  const { startIndex, startPose } = prog ? withProgramStart(settings, prog) : settings;
+  const startValue = !prog ? '' : prog.startPose ? (startPlaceOf(settings.spec, startPoseOf(settings.spec, prog.startPose))?.id ?? 'custom') : prog.startIndex === null ? 'robot' : `anchor-${prog.startIndex}`;
 
+  // ── the playback ──────────────────────────────────────────────────────────
+  const lastFrame = result ? result.path.length - 1 : 0;
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = CANVAS * dpr;
-    canvas.height = CANVAS * dpr;
-    ctx.scale(dpr, dpr);
-    const s = CANVAS / SPAN;
-    ctx.translate(CANVAS / 2, CANVAS / 2);
-    ctx.scale(s, -s);
-    drawBiobuzzField(ctx, world);
-    const r = world.robots[0];
-    drawBiobuzzRobot(ctx, r, false, [], { x: 0, y: 1 }, world);
-    // the field is hardcoded dark in both themes, so these are too
-    if (result) {
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      result.path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.stroke();
-      const last = result.path[result.path.length - 1];
-      if (last) {
-        ctx.beginPath();
-        ctx.arc(last.x, last.y, 3, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffd166';
-        ctx.fill();
-      }
-    }
-    waypoints.forEach((w, i) => {
-      const x = w.x * flip;
-      const y = w.y * flip;
-      ctx.beginPath();
-      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
-      ctx.fillStyle = '#0d1720';
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(1, -1);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '600 4.6px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(i + 1), 0, 0.3);
-      ctx.restore();
-    });
-  }, [world, result, waypoints, flip]);
-
-  /** a click on the field adds a DRIVE to that point */
-  const addPoint = (e: React.MouseEvent): void => {
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect || !ok || !prog) return;
-    const at = (v: number, half: number): number => Math.max(-Math.floor(half), Math.min(Math.floor(half), Math.round(v * flip)));
-    const x = at(((e.clientX - rect.left) / rect.width - 0.5) * SPAN, BB_HALF_X);
-    const y = at(-((e.clientY - rect.top) / rect.height - 0.5) * SPAN, BB_HALF_Y);
-    write([...parsed.steps, { k: 'drive', x, y, deg: null }]);
+    if (!playing) return;
+    const t = setInterval(() => setFrame((f) => Math.min(lastFrame, f + 1)), PATH_S * 1000);
+    return () => clearInterval(t);
+  }, [playing, lastFrame]);
+  useEffect(() => {
+    if (playing && frame >= lastFrame) setPlaying(false);
+  }, [playing, frame, lastFrame]);
+  const time = frame * PATH_S;
+  const active = result && (frame > 0 || playing) ? (result.log.find((l) => l.t1 > l.t0 && time >= l.t0 && time < l.t1)?.line ?? null) : null;
+  /** picking a block after a simulation shows the robot where that block left it */
+  const pick = (i: number | null): void => {
+    setSelected(i);
+    const l = i === null ? undefined : result?.log.find((q) => q.line === i);
+    if (!l) return;
+    setPlaying(false);
+    setTool('path');
+    setFrame(Math.min(lastFrame, Math.round(l.t1 / PATH_S)));
   };
 
   // ── the simulation ────────────────────────────────────────────────────────
@@ -360,6 +180,9 @@ export function AutoEditor({
       }
       setResult(sim.result());
       setProgress(null);
+      setTool('path');
+      setFrame(0);
+      setPlaying(true);
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('AUTO simulation failed', err);
@@ -372,7 +195,7 @@ export function AutoEditor({
   const drive = (): void => {
     const autoDriver = autoDriverFor(prog);
     if (!prog || !autoDriver) return;
-    onPlay({ settings: { ...settings, mode: 'match', alliance, startIndex, startPose }, plan: { autoDriver } });
+    onPlay({ settings: { ...settings, mode: 'match', alliance, startIndex, startPose: startPose ?? null }, plan: { autoDriver } });
   };
 
   return (
@@ -386,12 +209,28 @@ export function AutoEditor({
         <div className="ds-panel-h">
           <h2 className="ds-panel-title">Programas</h2>
           <span className="ds-field-row">
-            <button className="ds-btn ghost small" disabled={!prog || store.programs.length >= MAX_PROGRAMS} onClick={() => add(prog)}>
+            <button className="ds-btn ghost small" disabled={!prog || store.programs.length >= MAX_PROGRAMS} onClick={() => prog && add({ ...prog, name: `${prog.name} (cópia)` })}>
               Duplicar
             </button>
-            <button className="ds-btn small" disabled={store.programs.length >= MAX_PROGRAMS} onClick={() => add(null)}>
-              Novo programa
-            </button>
+            <select
+              className="ds-select"
+              aria-label="Novo programa"
+              value=""
+              disabled={store.programs.length >= MAX_PROGRAMS}
+              onChange={(e) => {
+                const t = AUTO_TEMPLATES[Number(e.target.value)];
+                if (t) add(t);
+              }}
+            >
+              <option value="" disabled>
+                Novo programa…
+              </option>
+              {AUTO_TEMPLATES.map((t, i) => (
+                <option key={t.name} value={i}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
           </span>
         </div>
         <div className="ds-panel-body stack">
@@ -414,13 +253,25 @@ export function AutoEditor({
                 </label>
                 <label className="ds-field">
                   <span className="cap">Posição inicial</span>
-                  <select className="ds-select" value={prog.startIndex ?? ''} onChange={(e) => patch({ startIndex: e.target.value === '' ? null : Number(e.target.value) })}>
-                    <option value="">A configurada no robô</option>
-                    {BB_START_POSES.map((p, i) => (
-                      <option key={p.name} value={i}>
-                        {bbAnchorName(i, alliance)}
+                  <select
+                    className="ds-select"
+                    value={startValue}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const place = START_PLACES.find((p) => p.id === v);
+                      if (v === 'robot') patch({ startIndex: null, startPose: null });
+                      else if (place) patch({ startIndex: null, startPose: startPoseOf(settings.spec, place.pose) });
+                      setTool('start');
+                    }}
+                  >
+                    <option value="robot">A configurada no robô</option>
+                    {START_PLACES.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {sideName(p.name, alliance)}
                       </option>
                     ))}
+                    {startValue.startsWith('anchor-') && <option value={startValue}>{sideName(START_ANCHOR[prog.startIndex ?? 0], alliance)}</option>}
+                    <option value="custom">Personalizada (arraste no campo)</option>
                   </select>
                 </label>
               </div>
@@ -482,14 +333,17 @@ export function AutoEditor({
                     rows={14}
                     maxLength={AUTO_MAX_CODE}
                     value={prog.code}
-                    onChange={(e) => patch({ code: e.target.value })}
+                    onChange={(e) => {
+                      setSelected(null);
+                      patch({ code: e.target.value });
+                    }}
                   />
                   <details>
                     <summary>Comandos</summary>
                     <ul className="ds-auto-help">
                       {Object.entries(AUTO_VERBS).map(([k, v]) => (
                         <li key={k}>
-                          <code>{k === 'end' ? v.verb : `${v.verb}(${v.args})`}</code> {LABEL[k as keyof typeof LABEL]}
+                          <code>{k === 'end' ? v.verb : `${v.verb}(${v.args})`}</code> {BLOCKS[k as keyof typeof BLOCKS].label}
                         </li>
                       ))}
                       <li>
@@ -500,46 +354,8 @@ export function AutoEditor({
                 </>
               ) : ok ? (
                 <>
-                  {parsed.steps.length === 0 && (
-                    <div className="ds-empty">
-                      <p className="big">Programa vazio</p>
-                      <p>Adicione um passo abaixo ou clique no campo.</p>
-                    </div>
-                  )}
-                  <ol className="ds-auto-steps">
-                    {parsed.steps.map((s, i) => {
-                      let depth = 0;
-                      for (let j = 0; j < i; j++) depth += parsed.steps[j].k === 'repeat' ? 1 : parsed.steps[j].k === 'end' ? -1 : 0;
-                      if (s.k === 'end') depth--;
-                      const name = s.k === 'comment' ? `# ${s.text}` : LABEL[s.k];
-                      return (
-                        <li key={i} className={`ds-auto-step${depth > 0 ? ' in' : ''}`}>
-                          <span className="ds-auto-step-main">
-                            <b>{name}</b>
-                            <StepFields step={s} set={(n) => write(parsed.steps.map((q, j) => (j === i ? n : q)))} />
-                          </span>
-                          <span className="ds-auto-step-acts">
-                            <button className="ds-btn ghost small" aria-label={`Subir: ${name}`} disabled={!swapped(i, -1)} onClick={() => write(swapped(i, -1)!)}>
-                              ↑
-                            </button>
-                            <button className="ds-btn ghost small" aria-label={`Descer: ${name}`} disabled={!swapped(i, 1)} onClick={() => write(swapped(i, 1)!)}>
-                              ↓
-                            </button>
-                            <button className="ds-btn ghost small" aria-label={`Remover: ${name}`} onClick={() => removeStep(i)}>
-                              ×
-                            </button>
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <div className="ds-field-row" role="group" aria-label="Adicionar passo">
-                    {ADD.map((a) => (
-                      <button key={a.k} className="ds-btn ghost small" onClick={() => write([...parsed.steps, ...a.make])}>
-                        + {LABEL[a.k]}
-                      </button>
-                    ))}
-                  </div>
+                  <AutoSteps steps={parsed.steps} alliance={alliance} selected={selected} active={active} onSelect={pick} onSteps={write} />
+                  {refused && <p className="ds-hint err">Não coube: o programa passaria do limite de passos.</p>}
                 </>
               ) : (
                 <div className="ds-empty">
@@ -579,10 +395,50 @@ export function AutoEditor({
               </div>
             </div>
             <div className="ds-panel-body stack">
-              <canvas ref={canvasRef} className="ds-startpos-canvas ds-auto-field" onClick={addPoint} role="img" aria-label="Campo com o caminho do robô. Um clique adiciona um passo Dirigir até." />
-              <p className="ds-hint">
-                Clique no campo para adicionar um ponto. As coordenadas são as da aliança azul; na vermelha o programa roda girado em 180°.
-              </p>
+              <AutoField
+                settings={settings}
+                alliance={alliance}
+                startIndex={startIndex}
+                startPose={startPose ?? null}
+                steps={parsed.steps}
+                editable={ok}
+                selected={selected}
+                tool={tool}
+                onTool={setTool}
+                onSelect={setSelected}
+                onSteps={write}
+                onStart={(p) => patch({ startIndex: null, startPose: p })}
+                result={result}
+                frame={frame}
+              />
+              {result && (
+                <div className="ds-field-row">
+                  <button
+                    className="ds-btn small"
+                    onClick={() => {
+                      if (frame >= lastFrame) setFrame(0);
+                      setTool('path');
+                      setPlaying(!playing);
+                    }}
+                  >
+                    {playing ? 'Pausar' : 'Rever'}
+                  </button>
+                  <input
+                    className="ds-auto-scrub"
+                    type="range"
+                    min={0}
+                    max={lastFrame}
+                    value={frame}
+                    aria-label="Momento do AUTO"
+                    onChange={(e) => {
+                      setPlaying(false);
+                      setTool('path');
+                      setFrame(Number(e.target.value));
+                    }}
+                  />
+                  <span className="ds-hint">{time.toFixed(1)} s</span>
+                </div>
+              )}
               <div className="ds-field-row">
                 <span className="grow ds-hint" role="status">
                   {error ?? (progress !== null ? `Simulando… ${Math.round(progress * 100)}%` : '')}
@@ -653,7 +509,7 @@ function SimReport({ r, steps }: { r: AutoSimResult; steps: readonly AutoStep[] 
             const s = steps[l.line];
             return (
               <li key={i}>
-                {l.t0.toFixed(1)} s a {l.t1.toFixed(1)} s: {s && s.k !== 'comment' ? LABEL[s.k] : ''}, {END_TEXT[l.end]}
+                {l.t0.toFixed(1)} s a {l.t1.toFixed(1)} s: {s && s.k !== 'comment' ? BLOCKS[s.k].label : ''}, {END_TEXT[l.end]}
               </li>
             );
           })}

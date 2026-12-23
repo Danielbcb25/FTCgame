@@ -79,7 +79,8 @@ export interface Sponsor {
 export const SPONSOR: Sponsor = {
   name: 'Offset Robotics',
   url: 'https://offsetrobotics.com',
-  presents: 'Presented by',
+  // they present DSIM, which this version is built on, and not FTCgame: the line has to say so
+  presents: 'DSIM presented by',
   logoW: 1735,
   logoH: 438,
   // BIOBUZZ kickoff (2026-09-12) through the day before the next season's.

@@ -8373,8 +8373,8 @@ function pushContest(A: Partial<RobotSpec>, B: Partial<RobotSpec>, seconds = 3):
 
     // the four commands, and that the clone URL is not a second copy of the repo address
     check(
-      'lan guide: the clone command is built from LINKS.repo, not a hardcoded URL',
-      lan.includes('git clone ${LINKS.repo}') && /import \{[^}]*\bLINKS\b[^}]*\} from '\.\.\/seasons'/.test(lan),
+      'lan guide: the clone command is built from LINKS.fork (this version, not upstream), not a hardcoded URL',
+      lan.includes('git clone ${LINKS.fork}') && /import \{[^}]*\bLINKS\b[^}]*\} from '\.\.\/seasons'/.test(lan),
     );
     check(
       'lan guide: the printed command is the one package.json actually defines',
@@ -28018,7 +28018,7 @@ const dumperSetup = (): RobotSetup => {
 
   check(
     '⚠️ discord activity: the LAN tileset is not rendered in the embed',
-    /\{lanOn && !inActivity && \(/.test(modes),
+    /\{!inActivity && \([\s\S]{0,400}onClick=\{onTournament\}[\s\S]{0,300}\{lanOn && \([\s\S]{0,120}onClick=\{onLan\}/.test(modes),
     'hosting needs an account the embed cannot get, and "same network" is not what a voice channel is',
   );
   check(

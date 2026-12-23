@@ -13,7 +13,14 @@ import { BIOBUZZ_SIM } from '../../src/games/biobuzz/sim';
 import { AUTO_MAX_FLAT, coerceProgram, flatten, formatProgram, parseProgram } from '../../src/games/biobuzz/auto/program';
 import { createAutoRunner } from '../../src/games/biobuzz/auto/runner';
 import { createAutoSim, type AutoSimInput, type AutoSimResult } from '../../src/games/biobuzz/auto/simulate';
-import type { RobotCommand } from '../../src/types';
+import { blockRange, depths, duplicateBlock, gapAfter, insertAt, moveBlock, nudgeBlock, removeBlock } from '../../src/games/biobuzz/auto/edit';
+import { arrowOf, AUTO_PLACES, sideName, START_PLACES, startPlaceOf, startPoseOf } from '../../src/games/biobuzz/auto/places';
+import { createPoseSandbox } from '../../src/games/biobuzz/auto/sandbox';
+import { bbEvalStart } from '../../src/games/biobuzz/start';
+import { defaultSettings } from '../../src/settings';
+import { withProgramStart } from '../../src/ui/autoPlan';
+import { AUTO_TEMPLATES } from '../../src/ui/autoStore';
+import type { RobotCommand, RobotSpec } from '../../src/types';
 import type { Check } from './harness';
 
 const ALL = ['# tudo', 'velocidade(80)', 'coletor(desligado)', 'dirigir(44, 30)', 'dirigir(-1.5, 0, -90)', 'girar(180)', 'repetir(2)', '  coletar(3)', '  repetir(3)', '    atirar()', '  fim', 'fim', 'esperar(0.5)', 'estacionar_faltando(5)', 'estacionar()'].join('\n');
@@ -105,6 +112,89 @@ export function autoProgChecks(check: Check): void {
       BIOBUZZ_SIM.step(pw, SIM_DT, new Map<number, RobotCommand>(c ? [[0, c]] : []));
     }
     check('AUTOPROG: a parked robot that is pushed out parks again', shoved && bbParkedNow(pw.robots[0]), JSON.stringify({ shoved, at: pw.robots[0].pos }));
+  }
+  // ── editing as blocks ─────────────────────────────────────────────────────
+  {
+    const steps = all.steps;
+    const good = (s: typeof steps): boolean => parseProgram(formatProgram(s)).errors.length === 0;
+    let bad = '';
+    for (let i = 0; i < steps.length; i++) {
+      for (let g = 0; g <= steps.length; g++) {
+        const m = moveBlock(steps, i, g);
+        const [a, b] = blockRange(steps, i);
+        if ((m === null) !== (g >= a && g <= b)) bad ||= `move ${i}→${g} refused wrongly`;
+        if (m && (!good(m.steps) || m.steps.length !== steps.length || m.steps[m.at].k !== steps[a].k)) bad ||= `move ${i}→${g}`;
+      }
+      const up = nudgeBlock(steps, i, -1);
+      const down = nudgeBlock(steps, i, 1);
+      const dup = duplicateBlock(steps, i);
+      if ((up && !good(up.steps)) || (down && !good(down.steps)) || !good(dup.steps) || !good(removeBlock(steps, i))) bad ||= `edit ${i}`;
+    }
+    check('AUTOPROG: no block can be moved, copied or removed into a program that does not parse', bad === '', bad);
+    const r = steps.findIndex((s) => s.k === 'repeat');
+    const into = insertAt(steps, gapAfter(steps, r), [{ k: 'park' }]);
+    check('AUTOPROG: with a repeat selected the next block goes inside it', into[r + 1].k === 'park' && depths(into)[r + 1] === 1, JSON.stringify(depths(into)));
+    check('AUTOPROG: with nothing selected the next block goes last', gapAfter(steps, null) === steps.length);
+  }
+
+  // ── starts and places ─────────────────────────────────────────────────────
+  {
+    const builds: RobotSpec[] = [...BB_STARTER_BOTS, defaultSettings().spec];
+    const off: string[] = [];
+    for (const [n, spec] of builds.entries()) {
+      for (const p of START_PLACES) {
+        for (let d = 0; d < 360; d += 45) {
+          const s = startPoseOf(spec, { ...p.pose, headingDeg: d });
+          if (!bbEvalStart(spec, s, 'blue').legal || startPlaceOf(spec, s)?.id !== p.id) off.push(`${n} ${p.id} ${d}°`);
+        }
+      }
+    }
+    check(`AUTOPROG: ${START_PLACES.length} named starts are legal (G304) and told apart, in 8 directions, for ${builds.length} robots`, off.length === 0, off.slice(0, 6).join(', '));
+    check('AUTOPROG: red reads the rear wall as the audience wall', sideName('Parede do fundo', 'red') === 'Parede do público' && sideName('HIVE, lado do público', 'red') === 'HIVE, lado do fundo' && sideName('GARDEN', 'red') === 'GARDEN');
+    check('AUTOPROG: a heading’s arrow is the one the field shows', arrowOf(90, 'blue') === '↑' && arrowOf(90, 'red') === '↓' && arrowOf(-180, 'blue') === '←');
+    const old = coerceProgram({ id: 'a', name: 'b', code: '', startIndex: 2 });
+    check('AUTOPROG: a program saved before starts could be placed still loads', old?.startIndex === 2 && old.startPose === null);
+    const junk = coerceProgram({ id: 'a', name: 'b', code: '', startIndex: 2, startPose: { x: 'no', y: 0, headingDeg: 0 } });
+    check('AUTOPROG: a junk start is no start', junk?.startPose === null);
+    const mine = { startIndex: 1, startPose: { x: 1, y: 2, headingDeg: 3 }, spec: BB_STARTER_BOTS[0] };
+    const base = { id: 'a', name: 'b', code: '', startIndex: null, startPose: null };
+    check('AUTOPROG: a program with no start uses the player’s', withProgramStart(mine, base) === mine);
+    check('AUTOPROG: an anchor replaces the player’s custom pose', withProgramStart(mine, { ...base, startIndex: 0 }).startPose === null);
+    const seated = withProgramStart(mine, { ...base, startPose: { x: 20, y: 20, headingDeg: 0 } }).startPose!;
+    check('AUTOPROG: a program’s own start is seated where it is legal', bbEvalStart(mine.spec, seated, 'blue').legal, JSON.stringify(seated));
+    for (const t of AUTO_TEMPLATES) {
+      const p = parseProgram(t.code);
+      const s = withProgramStart({ startIndex: 0, startPose: null as typeof mine.startPose | null, spec: BB_STARTER_BOTS[0] }, { ...t, id: 'x' });
+      const r = t.code === '' ? null : sim(t.code, { startIndex: s.startIndex, startPose: s.startPose });
+      check(`AUTOPROG: the template “${t.name}” parses${r ? ', leaves, parks and fouls nobody' : ''}`, p.errors.length === 0 && (!r || (r.leave === 3 && r.park === 5 && r.foulPts === 0)), r ? JSON.stringify({ ...r, path: 0 }) : '');
+    }
+  }
+
+  // ── the robot you try positions with ──────────────────────────────────────
+  for (const alliance of ['blue', 'red'] as const) {
+    const spec = { ...BB_STARTER_BOTS[0], drivetrain: 'mecanum' as const };
+    const box = createPoseSandbox({ spec, alliance, pose: { x: 40, y: 0, headingDeg: 0 } });
+    const sign = alliance === 'blue' ? 1 : -1;
+    const r0 = { ...box.world.robots[0].pos };
+    for (let t = 0; t < 30; t++) box.tick({ x: 0, y: 1, turn: 0 });
+    const r1 = box.world.robots[0].pos;
+    check(`AUTOPROG (${alliance}): “up” moves the test robot up the screen, and its pose is the program’s frame`, r1.y - r0.y > 5 && Math.abs(r1.x - r0.x) < 2 && Math.abs(box.pose.y - r1.y * sign) < 1e-9, JSON.stringify([r0, r1, box.pose]));
+    box.place({ x: 500, y: -500, headingDeg: 45 });
+    for (let t = 0; t < 20; t++) box.tick({ x: 0, y: 0, turn: 0 });
+    check(`AUTOPROG (${alliance}): a robot dropped outside the field is put inside it`, box.pose.x < 70 && box.pose.y > -70, JSON.stringify(box.pose));
+    const lz = AUTO_PLACES.find((p) => p.id === 'lz')!;
+    box.place({ x: lz.x, y: lz.y, headingDeg: 0 });
+    check(`AUTOPROG (${alliance}): the LOADING ZONE place is a PARK`, box.parked && !box.overLine);
+    box.place({ x: -20, y: 40, headingDeg: 0 });
+    check(`AUTOPROG (${alliance}): over the centre line is said`, box.overLine);
+    const shot = (id: string): string => {
+      const p = AUTO_PLACES.find((q) => q.id === id)!;
+      box.place({ x: p.x, y: p.y, headingDeg: p.deg ?? 0 });
+      box.shoot();
+      for (let t = 0; t < 600 && box.shot!.running; t++) box.tick({ x: 1, y: 1, turn: 1 });
+      return `${box.shot!.running} ${box.shot!.scored}/${box.shot!.thrown}/${box.shot!.of}`;
+    };
+    check(`AUTOPROG (${alliance}): a shot test tells a place that scores from one that does not`, shot('hive-fundo') === 'false 4/4/4' && shot('garden') === 'false 0/0/4', `${shot('hive-fundo')} · ${shot('garden')}`);
   }
   const idle = sim('');
   check('AUTOPROG: an empty program scores nothing and crashes nothing', idle.total === 0 && idle.log.length === 0, JSON.stringify(idle.log));

@@ -421,7 +421,11 @@ const BASELINE = {
   admin: { gzip: 42.05 * 1000 },
   // 2026-12-23: 1.00 -> 18.49, raised on purpose: `CareerMode-*.js` 10.64 and `AutoEditor-*.js` 5.73,
   // NEW lazy pages nobody downloads until they open them, and the `settings-*.js` they share.
-  other: { gzip: 18.49 * 1000 },
+  // Same day: 18.49 -> 32.10, raised on purpose: `LanHub-*.js`, NEW, the LAN matches and tournaments
+  // page, and `AutoEditor-*.js` grew with the drivable field, the block palette and the templates.
+  // Both are lazy pages nobody downloads until they open them.
+  // 2026-12-23: +5.15 is `OnlineHub` and its signalling, a lazy screen for P2P rooms
+  other: { gzip: 37.25 * 1000 },
 };
 
 console.log('BUNDLE AUDIT — docs/biobuzz/plan-3d.md §2.5\n');

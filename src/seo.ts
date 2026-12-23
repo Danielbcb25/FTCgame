@@ -15,7 +15,7 @@
  */
 
 import type { GameId } from './games/types';
-import { APP_BLURB, fullNameOf, seasonFor, visibleSeasonsOn } from './seasons';
+import { APP_BLURB, APP_NAME, fullNameOf, seasonFor, visibleSeasonsOn } from './seasons';
 
 /**
  * The seasons a SEARCH ENGINE may be told about — the ones visible on the STABLE
@@ -32,10 +32,10 @@ const indexable = (game: GameId): boolean => INDEXABLE.some((s) => s.key === gam
 /** the deployed origin — canonical/og:url must be absolute for scrapers */
 export const SITE_URL = 'https://www.playdsim.com';
 
-const HOME_TITLE = 'DSIM: Online FTC Driving Simulator';
+const HOME_TITLE = 'FTCgame: simulador de FTC';
 /** the browser tab reads this on EVERY route — the per-route titles below only
  *  feed og:title / twitter:title (link previews). Keep in sync with `index.html`. */
-export const TAB_TITLE = 'DSIM presented by Offset Robotics';
+export const TAB_TITLE = 'FTCgame';
 // the on-page sentence plus what you can do here. Descriptions are what shows
 // under the link in a search result — say what the page IS, don't sell it.
 // "DECODE or Chain Reaction" — named from the registry, so a hidden season cannot
@@ -81,6 +81,14 @@ const ROUTE_META: Record<string, RouteMeta> = {
   autonomous: {
     title: 'Programar o autônomo',
     description: 'Escreva o modo autônomo do robô com blocos ou código e veja a simulação de 30 segundos.',
+  },
+  online: {
+    title: 'Online entre amigos (P2P)',
+    description: 'Jogue FTC com amigos em redes diferentes, sem servidor e sem conta: a sala roda no navegador de quem cria.',
+  },
+  tournament: {
+    title: 'Partidas e torneios em LAN',
+    description: 'Organize partidas e torneios de FTC na sua rede: todos contra todos, mata-mata ou alianças 2 contra 2.',
   },
   lan: {
     title: 'LAN play',
@@ -169,12 +177,12 @@ export function applyRouteMeta(
   // game before this module existed) without burying the brand on the one page
   // search engines actually rank.
   const title = !meta
-    ? `${season} · DSIM`
+    ? `${season} · ${APP_NAME}`
     : screen === 'home'
       ? gameHome
-        ? `${fullNameOf(s)} · DSIM`
+        ? `${fullNameOf(s)} · ${APP_NAME}`
         : meta.title
-      : `${meta.title} · ${season} · DSIM`;
+      : `${meta.title} · ${season} · ${APP_NAME}`;
   document.title = TAB_TITLE;
   if (meta) {
     const description = gameHome

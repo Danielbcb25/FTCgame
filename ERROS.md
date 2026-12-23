@@ -16,11 +16,19 @@ problema que já existia no dsim (commit `e049032c`); “novo” nasceu nesta ve
 | 9 | Novo | Um robô que terminava o programa estacionado e era empurrado pelo parceiro não voltava: PARK 0 no fim do AUTO. | Partida de teste 3D com parceiro (semente 12) | Corrigido em `auto/runner.ts`; teste `AUTOPROG: a parked robot that is pushed out parks again` |
 | 10 | Novo | Sair de uma partida da carreira pelo Voltar do navegador ou por WATCH REPLAY deixava a partida guardada, e o próximo Solo practice a abria. | Revisão do código; o caminho do Voltar foi conferido no navegador | Corrigido em `App.tsx` |
 | 11 | Novo | `auto/runner.ts` quebrava se fosse o primeiro módulo importado (importação circular entre `sim.ts` e `ai/`). O aplicativo não era afetado. | Script de teste | Corrigido em `auto/runner.ts` |
+| 12 | Novo | O teste de arremesso esperava 6 s mesmo quando o robô não alcança a HIVE dali. | Teste no navegador | Corrigido em `auto/sandbox.ts`: responde em 2,5 s |
+| 13 | Novo | O endereço de LAN sugerido em primeiro lugar podia ser o de uma placa virtual (VirtualBox, VMware, Hyper-V), que os outros computadores não alcançam. O `npm run lan` do dsim já tinha o problema. | Servidor LAN real | Corrigido em `server/tournament.ts` e `scripts/lan.mjs` |
+| 14 | Novo | O placar da partida não chegaria ao torneio: o servidor guarda o código da sala em minúsculas e a chave em maiúsculas. | Partida de torneio real entre dois navegadores | Corrigido em `server/tournament.ts` |
+| 15 | Novo | Depois de arrastar um bloco, ficava selecionado o que tomou o lugar dele. | Teste no navegador | Corrigido em `AutoSteps.tsx` |
+| 16 | Novo | O executor de testes de BIOBUZZ não esperava testes assíncronos: rodava 3 de 9 e dizia que estava tudo certo. | Contagem de checagens do ONLINE | Corrigido em `scripts/smoke-biobuzz/index.ts` |
+| 17 | Vinha do DSIM | Quem saía no meio de uma partida hospedada numa aba via “Rejoin match”, que ficava preso em “Reconnecting…”. | Partida P2P real | Corrigido em `src/ui/App.tsx`: a oferta só aparece quando existe servidor |
 
 ## Limites conhecidos
 
 Não são erros a corrigir, mas a partida não reproduz isto do manual:
 
+- No online P2P, duas redes que escondem os jogadores (comum em 4G e em escolas) não se conectam, porque
+  não há servidor para repassar os dados. Se quem criou a sala fecha a aba, a partida acaba.
 - Cartões amarelo e vermelho, que dependem do árbitro.
 - G411 (reter elementos). Contar só a quantidade puniria quem pontua no GARDEN dentro da regra.
 - G403 a G406, que tratam de construção e de conduta fora do que o simulador representa.

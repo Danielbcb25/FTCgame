@@ -764,3 +764,16 @@ The old P2P lockstep/mesh/TURN/Supabase-lobby is DELETED. Full roadmap: `docs/ne
   guard, which was a never-reset `useRef(false)`: accepting a SECOND invite without leaving the
   lobby did nothing at all. It keys on the room CODE.
 
+# ONLINE WITH NO GAME SERVER (`src/lan/p2p.ts`, `src/net/p2pSignal.ts`, `/online`)
+
+- It is the tab-hosted LAN room with another introduction: `LanHost` takes a `HostSignals`, and
+  `LanSignalBus.rtc` is what turns STUN on. LAN keeps `iceServers: []`.
+- By code: PeerJS's public service carries the offer, answer and addresses. ⚠️ It checks their shape
+  and hangs up on anything else, so a frame goes through `toBroker` / `fromBroker`.
+- By hand: `HandSignals` and two texts, for when that service is down or blocked.
+- ⚠️ A public MQTT broker would also work and was rejected: anybody can read every topic, and the
+  messages hold players' addresses.
+- No TURN: two networks that both hide their players cannot connect.
+- Nothing is kept or uploaded (`setTabHosting` stays false), and the host's score is trusted.
+- ⚠️ `npm run dev` cannot enter a room: StrictMode mounts the lobby twice and the transport is taken
+  once. Test on `npm run build` + `npm run preview`.

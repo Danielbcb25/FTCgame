@@ -1,6 +1,6 @@
 {
-  "name": "DSIM: Online FTC Driving Simulator",
-  "short_name": "DSIM",
+  "name": "FTCgame: simulador de FTC",
+  "short_name": "FTCgame",
   "description": "An online driving simulator for FIRST Tech Challenge.",
   "start_url": "/",
   "scope": "/",

@@ -108,6 +108,8 @@ export const PRACTICE_RUNS_KEY = 'decodesim.practice.v1';
 export const CAREER_KEY = 'decodesim.career.v1';
 /** the autonomous programs you wrote, and which one Solo practice runs (`autoStore.ts`) */
 export const AUTO_PROGRAMS_KEY = 'decodesim.autoPrograms.v1';
+/** a tournament kept on this device, and this device's place in one on a LAN server (`tournamentStore.ts`) */
+export const TOURNAMENT_KEY = 'decodesim.tournament.v1';
 /** index of self-hosted matches awaiting upload. Bodies at `LAN_RUNS_KEY.<id>` */
 export const LAN_RUNS_KEY = 'decodesim.lanruns.v1';
 /** which site banners you closed, as banner id → the revision you closed (`BannerStack.tsx`) */
@@ -144,6 +146,13 @@ export const STORAGE_KEYS: readonly StorageKeyEntry[] = [
     category: 'necessary',
     purpose: 'The autonomous programs you wrote, and which one Solo practice runs. They are kept only on this device.',
     retention: 'Until you delete a program or clear your browser data.',
+  },
+  {
+    key: TOURNAMENT_KEY,
+    storage: 'local',
+    category: 'necessary',
+    purpose: 'A tournament you organise on this device, and the name and entry this device has in a tournament on your LAN server. The name is sent only to that LAN server.',
+    retention: 'Until you end the tournament or clear your browser data.',
   },
   {
     key: CAREER_KEY,
