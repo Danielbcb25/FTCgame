@@ -3,29 +3,30 @@ import type { GameSettings, SoloPlan } from '../game';
 import { parseProgram } from '../games/biobuzz/auto/program';
 import { matchLineOf, type MatchLine } from '../career/headless';
 import { careerNames, careerSettings, simulateCareerMatch } from '../career/play';
+import { careerSpec, owns, partOf, robotStats, SLOTS, STATS, type Garage, type Part, type PartSlot, type Stat } from '../career/garage';
 import {
-  careerSpec,
+  DIFFICULTIES,
+  earn,
   eligible,
   EVENTS,
   isHuman,
   matchName,
   membersOf,
-  nextUpgrade,
   PLAYER,
   playerPicks,
   PREP,
   ranking,
   rankPoints,
-  UPGRADES,
   type Career,
   type CareerEvent,
-  type Garage,
+  type Difficulty,
   type PlayerMatch,
   type PrepAction,
   type Team,
 } from '../career/model';
 import { autoDriverFor, withProgramStart } from './autoPlan';
 import { loadAutos } from './autoStore';
+import { OptRow } from './OptRow';
 
 /**
  * THE PIECES OF AN EVENT ON SCREEN, shared by the solo career (`CareerMode.tsx`) and the one played
@@ -62,7 +63,62 @@ export function AutoPicker({ autoId, onPick, onAutonomous }: { autoId: string | 
 }
 
 /** what a team does between events: preparation and parts */
-export function Shop({ team, onPrep, onBuy }: { team: Pick<Career, 'prep' | 'judge' | 'money' | 'garage'>; onPrep: (a: PrepAction) => void; onBuy: (k: keyof Garage) => void }) {
+/** how hard, and how much money to start with */
+export function DifficultyPicker({ value, onPick }: { value: Difficulty; onPick: (d: Difficulty) => void }) {
+  return (
+    <OptRow
+      label="Dificuldade"
+      cols="four"
+      value={value}
+      onPick={onPick}
+      options={(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => ({ v: d, t: DIFFICULTIES[d].label, d: `Começa com ${money(DIFFICULTIES[d].money)}. ${DIFFICULTIES[d].about}.` }))}
+    />
+  );
+}
+
+interface ShopTeam extends Pick<Career, 'prep' | 'judge' | 'money' | 'garage' | 'owned'> {
+  difficulty: Difficulty;
+}
+
+/** what swapping this part in changes, as the simulator works it out */
+function changes(garage: Garage, now: Record<Stat, number>, key: PartSlot, id: string): { text: string; good: boolean }[] {
+  const then = robotStats({ ...garage, [key]: id });
+  return STATS.flatMap((s) => {
+    const by = Math.round((then[s.key] / now[s.key] - 1) * 100);
+    return Math.abs(by) < 2 ? [] : [{ text: `${s.label} ${by > 0 ? '+' : '−'}${Math.abs(by)}%`, good: by > 0 !== !!s.less }];
+  });
+}
+
+export function Shop({ team, onPrep, onFit }: { team: ShopTeam; onPrep: (a: PrepAction) => void; onFit: (slot: PartSlot, part: string) => void }) {
+  const now = robotStats(team.garage);
+  const gain = (a: PrepAction): number => earn(PREP[a].money, team.difficulty);
+  const card = (key: PartSlot, p: Part) => {
+    const on = team.garage[key] === p.id;
+    const mine = owns(team, key, p.id);
+    return (
+      <li key={p.id} className={`ds-part${on ? ' on' : ''}`}>
+        <b>{p.name}</b>
+        <span className="pro">{p.pro}</span>
+        <span className="con">{p.con}</span>
+        {!on && (
+          <span className="chg">
+            {changes(team.garage, now, key, p.id).map((c) => (
+              <span key={c.text} className={c.good ? 'pro' : 'con'}>
+                {c.text}
+              </span>
+            ))}
+          </span>
+        )}
+        {on ? (
+          <span className="ds-badge accent">No robô</span>
+        ) : (
+          <button className="ds-btn small" aria-label={mine ? `Usar ${p.name}` : `Comprar ${p.name} por ${money(p.cost)}`} disabled={!mine && p.cost > team.money} onClick={() => onFit(key, p.id)}>
+            {mine ? 'Usar' : `Comprar: ${money(p.cost)}`}
+          </button>
+        )}
+      </li>
+    );
+  };
   return (
     <>
       <section className="ds-panel">
@@ -74,7 +130,7 @@ export function Shop({ team, onPrep, onBuy }: { team: Pick<Career, 'prep' | 'jud
           <div className="ds-field-row">
             {(Object.keys(PREP) as PrepAction[]).map((a) => (
               <button key={a} className="ds-btn" disabled={team.prep === 0} onClick={() => onPrep(a)}>
-                {PREP[a].label} ({[PREP[a].money ? `+${money(PREP[a].money)}` : '', PREP[a].judge ? `+${PREP[a].judge} com os juízes` : ''].filter(Boolean).join(', ')})
+                {PREP[a].label} ({[gain(a) ? `+${money(gain(a))}` : '', PREP[a].judge ? `+${PREP[a].judge} com os juízes` : ''].filter(Boolean).join(', ')})
               </button>
             ))}
           </div>
@@ -87,39 +143,42 @@ export function Shop({ team, onPrep, onBuy }: { team: Pick<Career, 'prep' | 'jud
           <h2 className="ds-panel-title">Oficina</h2>
           <span className="ds-chip">{money(team.money)}</span>
         </div>
-        <div className="ds-table-scroll">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>Peça</th>
-                <th>Atual</th>
-                <th className="r">Melhoria</th>
-              </tr>
-            </thead>
-            <tbody>
-              {UPGRADES.map((u) => {
-                const up = nextUpgrade(team, u.key);
-                return (
-                  <tr key={u.key}>
-                    <td>{u.label}</td>
-                    <td>{u.levels[team.garage[u.key]].name}</td>
-                    <td className="r">
-                      {up ? (
-                        <button className="ds-btn small" disabled={up.cost > team.money} onClick={() => onBuy(u.key)}>
-                          {up.name}: {money(up.cost)}
-                        </button>
-                      ) : (
-                        'Completo'
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="ds-panel-body stack">
+          <p className="ds-hint">Toda peça ganha em algo e perde em outra coisa. A que você compra fica na oficina, e trocar entre as suas é grátis.</p>
+          <div className="ds-stats">
+            {STATS.map((s) => (
+              <div key={s.key} className="ds-stat">
+                <span className="sv">
+                  {Math.round(now[s.key])} {s.unit}
+                </span>
+                <span className="sl">{s.label}</span>
+              </div>
+            ))}
+          </div>
+          <p className="ds-hint">O empurrão é comparado ao robô do kit, que vale 100%.</p>
+          {SLOTS.map((slot) => (
+            <details key={slot.key} className="ds-part-slot" open={slot === SLOTS[0]}>
+              <summary>
+                <b>{slot.label}</b> <span>{partOf(slot.key, team.garage[slot.key])!.name}</span>
+              </summary>
+              <ul className="ds-parts">{slot.parts.map((p) => card(slot.key, p))}</ul>
+            </details>
+          ))}
         </div>
       </section>
     </>
+  );
+}
+
+/** what an event pays, before entering it */
+export function EventPay({ def, difficulty }: { def: number; difficulty: Difficulty }) {
+  const { pay } = EVENTS[def];
+  const m = (n: number): string => money(earn(n, difficulty));
+  return (
+    <p className="ds-hint">
+      Prêmios: {m(pay.match)} por partida, {m(pay.match + pay.win)} se vencer, {m(pay.event)} por participar, {m(pay.place[0])} para a aliança campeã e {m(pay.place[1])} para a finalista. Prêmios dos
+      juízes também pagam.
+    </p>
   );
 }
 

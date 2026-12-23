@@ -1,9 +1,10 @@
 import type { Alliance, RobotSpec } from '../types';
 import type { AllianceLine, MatchLine } from '../career/headless';
 import {
-  careerSpec, drawMatch, eligible, eventOk, eventReward, EVENTS, invite, isHuman, matchName, membersOf, openEvent, playerPicks, PREP, PREP_PER_EVENT, reply,
-  settleOthers, UPGRADES, writeLine, type CareerEvent, type Garage, type PlayerMatch, type PrepAction, type Trophy,
+  DIFFICULTIES, difficultyOf, drawMatch, earn, eligible, eventOk, eventReward, EVENTS, invite, isHuman, matchName, matchPay, membersOf, OLD_SAVE_BONUS, openEvent,
+  playerPicks, PREP, PREP_PER_EVENT, reply, SEASON_PAY, settleOthers, writeLine, type CareerEvent, type Difficulty, type PlayerMatch, type PrepAction, type Trophy,
 } from '../career/model';
+import { careerSpec, coerceGarage, fit, fittedCost, newGarage, type Garage, type PartSlot } from '../career/garage';
 import { cleanName } from '../tournament/model';
 
 /**
@@ -24,6 +25,7 @@ export interface LeagueTeam {
   number: number;
   money: number;
   garage: Garage;
+  owned: string[];
   judge: number;
   prep: number;
   ready: boolean;
@@ -39,6 +41,8 @@ export interface League {
   rev: number;
   rng: number;
   name: string;
+  /** the organiser chose it, for everybody */
+  difficulty: Difficulty;
   season: number;
   /** index into `LEAGUE_EVENTS` */
   stage: number;
@@ -62,7 +66,8 @@ export type LAction =
   | { k: 'enter'; name: string; number: number }
   | { k: 'leave'; team: number }
   | { k: 'prep'; team: number; what: PrepAction }
-  | { k: 'buy'; team: number; part: keyof Garage }
+  /** fit a part, buying it the first time */
+  | { k: 'fit'; team: number; slot: PartSlot; part: string }
   | { k: 'ready'; team: number; on: boolean }
   | { k: 'start' }
   | { k: 'report'; match: string; run: string; line: MatchLine }
@@ -79,8 +84,8 @@ export interface LEnv {
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-export function newLeague(name: string, seed: number): League {
-  return { v: 1, rev: 1, rng: seed | 0, name: cleanName(name) || 'Carreira', season: 1, stage: 0, phase: 'oficina', teams: [], nextId: 1, event: null, rooms: {}, runs: [] };
+export function newLeague(name: string, seed: number, difficulty: Difficulty = 'normal'): League {
+  return { v: 1, rev: 1, rng: seed | 0, name: cleanName(name) || 'Carreira', difficulty, season: 1, stage: 0, phase: 'oficina', teams: [], nextId: 1, event: null, rooms: {}, runs: [] };
 }
 
 /** a match somebody still has to play */
@@ -127,7 +132,7 @@ export function soloView(e: CareerEvent, m: LeagueMatch, who: number): PlayerMat
 export const leagueSpec = (t: LeagueTeam): RobotSpec => careerSpec({ team: t, garage: t.garage });
 
 /** how good a team is when nobody plays its match: what its robot can do */
-const levelOf = (t: LeagueTeam): number => 30 + 6 * UPGRADES.reduce((n, u) => n + t.garage[u.key], 0);
+const levelOf = (t: LeagueTeam): number => Math.min(90, 30 + Math.round(fittedCost(t.garage) / 120));
 
 /** best first */
 export const seasonTable = (l: League): LeagueTeam[] => [...l.teams].sort((a, b) => b.points - a.points || b.record.w - a.record.w || a.id - b.id);
@@ -147,7 +152,7 @@ function record(l: League, m: LeagueMatch, line: MatchLine): void {
     if (me > opp) t.record.w++;
     else if (me < opp) t.record.l++;
     else t.record.t++;
-    t.money += 50 + (me > opp ? 80 : 0);
+    t.money += earn(matchPay(l.event!.def, me > opp), l.difficulty);
   }
   writeLine(l, m.kind, m.index, line);
   settleOthers(l);
@@ -160,7 +165,7 @@ function follow(l: League, env: LEnv, before: CareerEvent['phase'] | null): void
   if (e.phase !== 'done' || before === 'done') return;
   l.teams.forEach((t, i) => {
     const won = eventReward(e, i, l.season);
-    t.money += won.money;
+    t.money += earn(won.money, l.difficulty);
     t.trophies.push(...won.trophies);
     t.points += e.advance.find((r) => r.team === i)!.total;
   });
@@ -195,8 +200,9 @@ export function leagueAct(l0: League, a: LAction, env: LEnv): League | string {
         name,
         number,
         // whoever arrives late has what an average team has earned by then
-        money: 800 + 900 * l.stage + 1500 * (l.season - 1),
-        garage: { motor: 0, drive: 0, launcher: 0, intake: 0, lift: 0 },
+        money: DIFFICULTIES[l.difficulty].money + earn(2500 * l.stage + 12000 * (l.season - 1), l.difficulty),
+        garage: newGarage(),
+        owned: [],
         judge: 20,
         prep: PREP_PER_EVENT,
         ready: false,
@@ -213,18 +219,12 @@ export function leagueAct(l0: League, a: LAction, env: LEnv): League | string {
     case 'prep':
       if (l.phase !== 'oficina' || mine.prep <= 0 || !PREP[a.what]) return 'Não há ações de preparação agora.';
       mine.prep--;
-      mine.money += PREP[a.what].money;
+      mine.money += earn(PREP[a.what].money, l.difficulty);
       mine.judge = Math.min(100, mine.judge + PREP[a.what].judge);
       return l;
-    case 'buy': {
-      const up = UPGRADES.find((u) => u.key === a.part)?.levels[mine.garage[a.part] + 1];
+    case 'fit':
       if (l.phase !== 'oficina') return 'A oficina só abre entre os eventos.';
-      if (!up) return 'Essa peça já está completa.';
-      if (up.cost > mine.money) return 'Falta dinheiro para essa peça.';
-      mine.money -= up.cost;
-      mine.garage[a.part]++;
-      return l;
-    }
+      return fit(mine, a.slot, a.part) ?? l;
     case 'ready':
       mine.ready = a.on === true;
       return l;
@@ -234,7 +234,7 @@ export function leagueAct(l0: League, a: LAction, env: LEnv): League | string {
       l.phase = 'evento';
       l.rooms = {};
       l.runs = [];
-      openEvent(l, LEAGUE_EVENTS[l.stage], l.teams, l.season);
+      openEvent(l, LEAGUE_EVENTS[l.stage], l.teams, l.season, l.difficulty);
       l.teams.forEach((t, i) => (l.event!.teams[i].rating = levelOf(t)));
       return done();
     }
@@ -288,7 +288,7 @@ export function leagueAct(l0: League, a: LAction, env: LEnv): League | string {
         for (const t of l.teams) {
           t.points = 0;
           t.judge = Math.round(t.judge / 2);
-          t.money += 500;
+          t.money += earn(SEASON_PAY, l.difficulty);
         }
       } else return 'Comece o evento primeiro.';
       l.phase = 'oficina';
@@ -313,12 +313,15 @@ export function coerceLeague(raw: unknown): League | null {
       num(t.id, t.number, t.money, t.judge, t.prep, t.points, t.record?.w, t.record?.l, t.record?.t) &&
       typeof t.name === 'string' &&
       Array.isArray(t.trophies) &&
-      !!t.garage &&
-      UPGRADES.every((u) => !!u.levels[t.garage[u.key]]),
+      coerceGarage(t.garage, t.owned) !== null,
   );
   if (!whole || (l.phase === 'evento') !== !!l.event) return null;
   if (l.event && (!eventOk(l.event) || (l.event.humans ?? 1) !== l.teams.length || l.event.def !== LEAGUE_EVENTS[l.stage])) return null;
-  return clone(l);
+  return clone({
+    ...l,
+    difficulty: difficultyOf(l.difficulty),
+    teams: l.teams.map((t) => ({ ...t, ...coerceGarage(t.garage, t.owned)!, money: t.money + (t.owned ? 0 : OLD_SAVE_BONUS) })),
+  });
 }
 
 export const leagueEventName = (l: League): string => EVENTS[LEAGUE_EVENTS[l.stage]].name;

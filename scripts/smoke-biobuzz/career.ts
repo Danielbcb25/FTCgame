@@ -3,6 +3,7 @@
  * themselves are dsim's and are covered by every other lane; what can break here is a schedule, a
  * bracket, a selection or a save.
  */
+import { readFileSync } from 'node:fs';
 import { BB_START_POSES } from '../../src/games/biobuzz/config';
 import { bbCoerceSpec } from '../../src/games/biobuzz/robotConfig';
 import { bbFootprintGap } from '../../src/games/biobuzz/penalties';
@@ -14,9 +15,10 @@ import type { MatchLine } from '../../src/career/headless';
 import { MATCH_TABLE } from '../../src/career/matchTable';
 import { careerNames, careerSettings } from '../../src/career/play';
 import {
-  allianceCount, answerOffer, bracketFor, buyUpgrade, careerSpec, coerceCareer, eligible, enterEvent, EVENTS, leaveEvent, membersOf, newCareer, newSeason,
-  pairKey, pickPartner, PLAYER, playerMatch, playerPicks, prepare, qualPoints, ranking, rankPoints, recordMatch, UPGRADES, type Career, type Garage,
+  allianceCount, answerOffer, bracketFor, coerceCareer, DIFFICULTIES, earn, eligible, enterEvent, EVENTS, fitPart, leaveEvent, membersOf, newCareer, newSeason,
+  OLD_SAVE_BONUS, pairKey, pickPartner, PLAYER, playerMatch, playerPicks, prepare, qualPoints, ranking, rankPoints, recordMatch, type Career, type Difficulty,
 } from '../../src/career/model';
+import { careerSpec, coerceGarage, newGarage, robotStats, SLOTS, STATS, type Garage } from '../../src/career/garage';
 import type { Check } from './harness';
 
 const DEFAULT_SETTINGS = defaultSettings();
@@ -46,14 +48,60 @@ export function careerChecks(check: Check): void {
   // ── every robot the garage can build ──────────────────────────────────────
   const garages: Garage[] = [];
   const walk = (i: number, g: Garage): void => {
-    if (i === UPGRADES.length) garages.push({ ...g });
-    else UPGRADES[i].levels.forEach((_, l) => walk(i + 1, { ...g, [UPGRADES[i].key]: l }));
+    if (i === SLOTS.length) garages.push({ ...g });
+    else SLOTS[i].parts.forEach((p) => walk(i + 1, { ...g, [SLOTS[i].key]: p.id }));
   };
-  walk(0, { motor: 0, drive: 0, launcher: 0, intake: 0, lift: 0 });
+  walk(0, newGarage());
   const specs = garages.map((garage) => careerSpec({ team: { name: 'A', number: 1 }, garage }));
   const drift = specs.filter((s) => JSON.stringify(bbCoerceSpec(s)) !== JSON.stringify(s)).length;
   check(`CAREER: all ${specs.length} garage robots are what dsim's coercer accepts, unchanged`, drift === 0, String(drift));
-  check('CAREER: ...and all of them are different robots', new Set(specs.map((s) => JSON.stringify(s))).size === specs.length);
+  // the side Box Tube takes the wide frame's extra width, and its card says so
+  const own = specs.filter((_, i) => !(garages[i].frame === 'wide' && garages[i].lift === 'left')).map((s) => JSON.stringify(s));
+  check('CAREER: ...and no two sets of parts are the same robot', new Set(own).size === own.length, `${new Set(own).size} of ${own.length}`);
+
+  // ── parts are choices ─────────────────────────────────────────────────────
+  // a part that drives better in every way would be an upgrade again
+  const kit = newGarage();
+  const better = SLOTS.filter((s) => ['motor', 'drive', 'ballast'].includes(s.key)).flatMap((s) =>
+    s.parts.flatMap((a) => s.parts.filter((b) => a !== b).filter((b) => {
+      const [x, y] = [a, b].map((p) => robotStats({ ...kit, [s.key]: p.id }));
+      const holo = (id: string): boolean => s.key === 'drive' && id !== 'tank';
+      return STATS.every((q) => (q.less ? x[q.key] <= y[q.key] : x[q.key] >= y[q.key])) && !(holo(b.id) && !holo(a.id)) && a.cost <= b.cost;
+    }).map((b) => `${a.id} > ${b.id}`)));
+  check('CAREER: no motor, drivetrain or ballast is cheaper and better at everything', better.length === 0, better.join(', '));
+  check('CAREER: every part says what it is good and bad at', SLOTS.every((s) => s.parts[0].cost === 0 && s.parts.every((p) => p.pro && p.con)));
+  {
+    const c0 = newCareer('x', 1, 1);
+    const one = fitPart(c0, 'drive', 'mecanum');
+    const back = fitPart(one, 'drive', 'tank');
+    const again = fitPart(back, 'drive', 'mecanum');
+    check('CAREER: a part is paid for once, then swapped for free', one.money === c0.money - 800 && back.garage.drive === 'tank' && again.garage.drive === 'mecanum' && again.money === one.money);
+    check('CAREER: no part without the money, none that does not exist, none during an event',
+      fitPart({ ...c0, money: 799 }, 'drive', 'mecanum').garage.drive === 'tank' && fitPart(c0, 'drive', 'hover').garage.drive === 'tank' && fitPart(enterEvent(c0), 'drive', 'mecanum').garage.drive === 'tank');
+    const { owned: _o, difficulty: _d, ...rest } = c0;
+    const old = coerceCareer({ ...rest, money: 100, garage: { motor: 2, drive: 2, launcher: 1, intake: 1, lift: 1 } });
+    check('CAREER: a career saved with the old workshop keeps its parts and gets the difference in starting money',
+      !!old && old.money === 100 + OLD_SAVE_BONUS && old.difficulty === 'normal' && ['440', 'swerve', 'turret', 'both', 'back'].every((id) => Object.values(old.garage).includes(id)) && fitPart(old, 'drive', 'mecanum').money === old.money &&
+        JSON.stringify(coerceCareer(old)) === JSON.stringify(old));
+    check('CAREER: a stored part nobody bought is refused', coerceGarage({ ...kit, drive: 'swerve' }, []) === null && coerceGarage({ ...kit, drive: 'hover' }, ['drive:hover']) === null);
+  }
+
+  check('CAREER: picking a difficulty does not send the form it is in', /<button\s+key=\{String\(o\.v\)\}\s+type="button"/.test(readFileSync('src/ui/OptRow.tsx', 'utf8')));
+
+  // ── difficulty ────────────────────────────────────────────────────────────
+  {
+    const ds = Object.keys(DIFFICULTIES) as Difficulty[];
+    const mean = (d: Difficulty): number => {
+      let n = 0;
+      for (let s = 1; s <= 20; s++) n += enterEvent(newCareer('x', 1, s, d)).event!.teams.slice(1).reduce((t, x) => t + x.rating, 0) / 15 / 20;
+      return n;
+    };
+    const falls = (xs: number[]): boolean => xs.every((x, i) => i === 0 || x < xs[i - 1]);
+    const levels = ds.map(mean);
+    check('CAREER: a harder career starts with less money, earns less and meets stronger teams',
+      falls(ds.map((d) => newCareer('x', 1, 1, d).money)) && falls(ds.map((d) => earn(1000, d))) && falls(levels.map((x) => -x)), levels.map((x) => x.toFixed(0)).join(' '));
+    check('CAREER: each event pays more than the one before, in every line', EVENTS.every((e, i) => i === 0 || (['match', 'win', 'event', 'award'] as const).every((k) => e.pay[k] > EVENTS[i - 1].pay[k]) && e.pay.place.every((p, j) => p > EVENTS[i - 1].pay.place[j])));
+  }
 
   // ── the line-up ───────────────────────────────────────────────────────────
   for (const alliance of ['blue', 'red'] as const) {
@@ -82,12 +130,13 @@ export function careerChecks(check: Check): void {
       return n.value;
     };
     const bug = (what: string): void => void problems.push(`seed ${seed}: ${what}`);
-    let c = newCareer('Teste', 12345, seed);
+    let c = newCareer('Teste', 12345, seed, (['facil', 'normal', 'dificil', 'extremo'] as const)[seed % 4]);
     for (let guard = 0; guard < 400 && !(c.next === null && !c.event); guard++) {
       if (JSON.stringify(coerceCareer(JSON.parse(JSON.stringify(c)))) !== JSON.stringify(c)) bug('a save does not come back whole');
       const e = c.event;
       if (!e) {
-        c = buyUpgrade(prepare(c, 'sponsor'), UPGRADES[Math.floor(roll() * UPGRADES.length)].key);
+        const slot = SLOTS[Math.floor(roll() * SLOTS.length)];
+        c = fitPart(prepare(c, 'sponsor'), slot.key, slot.parts[Math.floor(roll() * slot.parts.length)].id);
         if (c.money < 0) bug('negative money');
         c = enterEvent(c);
         const def = EVENTS[c.event!.def];
@@ -146,8 +195,11 @@ export function careerChecks(check: Check): void {
   const next = newSeason(season(42, 0.6));
   check('CAREER: a finished season opens the next one', next.season === 2 && next.next === 0 && enterEvent(next).event !== null);
   const c = newCareer('x', 1, 1);
-  check('CAREER: a broken save is refused, not opened', [null, {}, { ...c, v: 2 }, { ...c, money: 'x' }, { ...c, garage: { ...c.garage, motor: 9 } }, { ...c, event: { def: 0 } }, { ...c, next: 7 }].every((x) => coerceCareer(x) === null));
+  check('CAREER: a broken save is refused, not opened', [null, {}, { ...c, v: 2 }, { ...c, money: 'x' }, { ...c, garage: { ...c.garage, motor: '9' } }, { ...c, event: { def: 0 } }, { ...c, next: 7 }].every((x) => coerceCareer(x) === null));
   const e = enterEvent(c);
   check('CAREER: ...nor one whose event lost a part', coerceCareer({ ...e, event: { ...e.event!, phase: 'playoffs' } }) === null && coerceCareer({ ...e, event: { ...e.event!, teams: e.event!.teams.map(() => null) } }) === null);
+  const small = enterEvent({ ...c, next: 2 });
+  const cutTo = { ...small, event: { ...small.event!, teams: small.event!.teams.slice(0, 24), quals: small.event!.quals.filter((m) => [...m.red, ...m.blue].every((t) => t < 24)) } };
+  check('CAREER: a save inside the old 24-team regional still opens', coerceCareer(cutTo) !== null);
   check('CAREER: ranking is a permutation', new Set(ranking(e.event!).map((r) => r.team)).size === e.event!.teams.length);
 }

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { GameSettings, SoloPlan } from '../game';
 import {
   answerOffer,
-  buyUpgrade,
   CAREER_NAME_MAX,
+  DIFFICULTIES,
   enterEvent,
   EVENTS,
+  fitPart,
   leaveEvent,
   newCareer,
   newSeason,
@@ -16,10 +17,11 @@ import {
   recordMatch,
   type Career,
   type CareerEvent,
+  type Difficulty,
 } from '../career/model';
 import { lanActive } from '../net/env';
 import { savedGroup } from '../lan/group';
-import { AdvanceTable, AutoPicker, Awards, Bracket, MatchCard, money, MyMatches, Ranking, SelectionPanel, Shop } from './careerParts';
+import { AdvanceTable, AutoPicker, Awards, Bracket, DifficultyPicker, EventPay, MatchCard, money, MyMatches, Ranking, SelectionPanel, Shop } from './careerParts';
 import { loadCareer, saveCareer } from './careerStore';
 import { INVITED_GROUP } from './invite';
 import { LeagueCareer } from './LeagueCareer';
@@ -62,7 +64,7 @@ function SoloCareer({ settings, onPlay, onAutonomous }: SoloProps) {
     setSaveFailed(!saveCareer(c));
   };
 
-  if (!career) return <NewTeam onStart={(name, number) => commit(newCareer(name, number, Date.now() | 0))} />;
+  if (!career) return <NewTeam onStart={(name, number, difficulty) => commit(newCareer(name, number, Date.now() | 0, difficulty))} />;
 
   const e = career.event;
   const m = playerMatch(career);
@@ -73,7 +75,7 @@ function SoloCareer({ settings, onPlay, onAutonomous }: SoloProps) {
         {career.team.number} {career.team.name}
       </h1>
       <p className="ds-sub">
-        Temporada {career.season}, {where}. Caixa: {money(career.money)}. Histórico: {career.record.w} V, {career.record.l} D, {career.record.t} E.
+        Temporada {career.season}, {where}. Dificuldade: {DIFFICULTIES[career.difficulty].label}. Caixa: {money(career.money)}. Histórico: {career.record.w} V, {career.record.l} D, {career.record.t} E.
       </p>
       {saveFailed && (
         <p className="ds-form-err" role="alert">
@@ -149,9 +151,10 @@ function SoloCareer({ settings, onPlay, onAutonomous }: SoloProps) {
   );
 }
 
-function NewTeam({ onStart }: { onStart: (name: string, number: number) => void }) {
+function NewTeam({ onStart }: { onStart: (name: string, number: number, difficulty: Difficulty) => void }) {
   const [name, setName] = useState('');
   const [num, setNum] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty>('normal');
   const n = Number(num);
   const numOk = /^\d{1,5}$/.test(num) && n > 0;
   return (
@@ -162,7 +165,7 @@ function NewTeam({ onStart }: { onStart: (name: string, number: number) => void 
         className="ds-panel"
         onSubmit={(ev) => {
           ev.preventDefault();
-          if (name.trim() && numOk) onStart(name, n);
+          if (name.trim() && numOk) onStart(name, n, difficulty);
         }}
       >
         <div className="ds-panel-h">
@@ -179,6 +182,7 @@ function NewTeam({ onStart }: { onStart: (name: string, number: number) => void 
               <input className="ds-input" value={num} inputMode="numeric" maxLength={5} onChange={(ev) => setNum(ev.target.value)} />
             </label>
           </div>
+          <DifficultyPicker value={difficulty} onPick={setDifficulty} />
           <div className="ds-field-row">
             <span className="grow" />
             <button className="ds-btn primary" type="submit" disabled={!name.trim() || !numOk}>
@@ -204,6 +208,7 @@ function Workshop({ career, commit, onAutonomous }: { career: Career; commit: (c
             {def.teams} equipes, {def.rounds} partidas classificatórias para cada uma.{' '}
             {def.spots > 0 ? `As ${def.spots} com mais pontos de avanço seguem na temporada.` : 'É o último evento da temporada.'}
           </p>
+          <EventPay def={career.next!} difficulty={career.difficulty} />
           <div className="ds-field-row">
             <AutoPicker autoId={career.autoId} onPick={(autoId) => commit({ ...career, autoId })} onAutonomous={onAutonomous} />
             <button className="ds-btn primary" onClick={() => commit(enterEvent(career))}>
@@ -213,7 +218,7 @@ function Workshop({ career, commit, onAutonomous }: { career: Career; commit: (c
         </div>
       </section>
 
-      <Shop team={career} onPrep={(a) => commit(prepare(career, a))} onBuy={(k) => commit(buyUpgrade(career, k))} />
+      <Shop team={career} onPrep={(a) => commit(prepare(career, a))} onFit={(slot, part) => commit(fitPart(career, slot, part))} />
     </>
   );
 }

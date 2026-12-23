@@ -4,7 +4,8 @@ import { practiceSetups } from '../settings';
 import { DEFAULT_ASSISTS } from '../sim/spawn';
 import type { AutoStep } from '../games/biobuzz/auto/program';
 import { createHeadlessMatch, type HeadlessMatch } from './headless';
-import { careerSpec, tierOf, type Career, type PlayerMatch } from './model';
+import { careerSpec } from './garage';
+import { tierOf, type Career, type PlayerMatch } from './model';
 
 /**
  * A CAREER MATCH AS A DSIM SOLO PRACTICE: the player's robot, an AI partner and two AI opponents,

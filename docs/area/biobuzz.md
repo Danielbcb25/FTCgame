@@ -1716,6 +1716,9 @@ penalties." Both per-robot latches are gone from `penalties.ts`.
   BLUE and is seated for the chassis when used, so it stays legal on another robot.
 - An event (`career/model.ts`) holds `humans` people in teams 0..humans-1; absent is the solo career's
   one. ⚠️ The solo career's random order must not move: a saved season would change its future.
+- ⚠️ `career/garage.ts` PARTS ARE CHOICES, NOT A LADDER (owner, 2026-12-23). Each part has a `pro` and a
+  `con`, and both must be what the simulator does with its `RobotSpec` fields. Never add a bonus the
+  builder could not. Every amount earned goes through `earn()`, so the difficulty reaches it.
 - `src/league/model.ts` is the career with friends: the same events, nobody knocked out, ranked by
   advancement points. A match with one person is played on their device, with more it is a room.
 - `src/tournament/model.ts` is the bracket: one pure `act()`. Who holds a shared tournament or career

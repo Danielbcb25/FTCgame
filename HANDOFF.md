@@ -1,3 +1,12 @@
+# HANDOFF — 2026-12-23f (fork: career difficulty, better pay, workshop of choices)
+
+**State: shared 2999, mm 234, workers, build and audits pass; biobuzz fails only the 8 PERF time budgets this machine already missed. On `main`.**
+
+- **Owner:** money too low, the regional felt small, wants a difficulty with starting money, and options with pros and cons instead of a ladder.
+- **Workshop:** `career/garage.ts`. Seven slots; parts are ids, bought once and swapped free. A part only sets `RobotSpec` fields: the percentages on screen are read back from `sim/drivetrain.ts`.
+- **Money:** `EVENTS[].pay` per event times `DIFFICULTIES[].pay`; every amount goes through `earn()`. Regional 32 teams, Championship 40 (24 and 32 still open from a save).
+- **Old saves:** the ladder's levels become the parts they were, plus `OLD_SAVE_BONUS`. The league does the same and its request is now `fit`, not `buy`: a friend on an old tab must reload.
+
 # HANDOFF — 2026-12-23e (fork: the programmed AUTO does only its steps)
 
 **State: everything passes (shared 2999, biobuzz 5349, mm 234, workers 83, build, audits) except 8 PERF time budgets, which a220a0f also misses (8 and 9 of 11) on this machine the same hour.** On `main`, with 2026-12-23d.

@@ -21,7 +21,8 @@ Esta é uma versão modificada do [DSIM](https://github.com/genius0412/dsim), de
 partir do commit `e049032c`. O simulador de partidas é o do dsim; foi acrescentado, em BIOBUZZ:
 
 - **Modo carreira** (Play → Modo carreira): uma equipe da Seletiva 1 ao FIRST Championship, com
-  oficina, classificatórias, alianças e playoffs. Cada partida sua é jogada ou simulada no dsim.
+  quatro dificuldades, oficina com peças que têm prós e contras, classificatórias, alianças e
+  playoffs. Cada partida sua é jogada ou simulada no dsim.
 - **Carreira com amigos** (Modo carreira → Com amigos): de 2 a 8 equipes de pessoas nos mesmos três
   eventos, pela internet (grupo P2P) ou na rede local (`npm run lan`). Quando duas ou mais caem na
   mesma partida, ela é jogada em uma sala, e a IA dirige as equipes que faltam.

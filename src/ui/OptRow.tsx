@@ -70,6 +70,7 @@ export function OptRow<T extends string | number | boolean>({
       {options.map((o) => (
         <button
           key={String(o.v)}
+          type="button" // a pick inside a form must not send it
           className={`ds-opt ${mini ? 'mini ' : ''}${value === o.v ? 'on' : ''}`}
           aria-pressed={value === o.v}
           disabled={disabled}

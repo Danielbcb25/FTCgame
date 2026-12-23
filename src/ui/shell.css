@@ -9724,6 +9724,65 @@ input.admin-months {
 .ds-career-foot {
   margin-block: var(--ds-s-5);
 }
+.ds-part-slot {
+  border-top: 1px solid var(--ds-line);
+  padding-top: var(--ds-s-3);
+}
+.ds-part-slot > summary {
+  cursor: pointer;
+}
+.ds-part-slot > summary span {
+  color: var(--ds-mut);
+}
+.ds-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--ds-s-3);
+  margin: var(--ds-s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-s-1);
+  padding: var(--ds-s-3);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-round);
+  background: var(--ds-panel);
+  font-size: var(--ds-t-md);
+}
+.ds-part.on {
+  border-color: var(--ds-accent);
+}
+.ds-part .pro::before {
+  content: '+ ';
+  font-weight: 700;
+}
+.ds-part .con::before {
+  content: '− ';
+  font-weight: 700;
+}
+.ds-part .pro {
+  color: var(--ds-ok-ink);
+}
+.ds-part .con {
+  color: var(--ds-danger);
+}
+.ds-part .chg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-s-1) var(--ds-s-3);
+  font-size: var(--ds-t-sm);
+}
+.ds-part .chg > span::before {
+  content: none;
+}
+.ds-part > button,
+.ds-part > .ds-badge {
+  margin-top: auto;
+}
 
 /* ---- LAN matches and tournaments (LanHub.tsx) -------------------------- */
 .ds-lan-steps,

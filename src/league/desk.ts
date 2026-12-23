@@ -1,12 +1,13 @@
 import { Desk, MEMORY, type Caller, type DeskStore, type Granted } from '../net/desk';
 import { generateRoomCode } from '../net/roomCode';
+import { difficultyOf, type Difficulty } from '../career/model';
 import { coerceLeague, leagueAct, newLeague, pendingMatches, type LAction, type LEnv, type League } from './model';
 
 /** THE SHARED CAREER'S DESK: who may do what to `model.ts`. Results come from the players' browsers. */
 
 /** a player's own actions arrive without `team`: the desk knows whose they are */
 type Mine<A> = A extends { team: number } ? Omit<A, 'team'> : A;
-export type LeagueRequest = Mine<Exclude<LAction, { k: 'leave' }>> | { k: 'leave'; team: number } | { k: 'create'; name: string } | { k: 'close' };
+export type LeagueRequest = Mine<Exclude<LAction, { k: 'leave' }>> | { k: 'leave'; team: number } | { k: 'create'; name: string; difficulty?: Difficulty } | { k: 'close' };
 
 export interface LeagueView {
   career: true;
@@ -49,7 +50,7 @@ export class LeagueDesk extends Desk<League> {
     switch (req?.k) {
       case 'create':
         if (this.state && !boss) return 'Já existe uma carreira aqui. Peça a quem criou para encerrá-la.';
-        return this.begin(newLeague(req.name, this.env.seed()));
+        return this.begin(newLeague(req.name, this.env.seed(), difficultyOf(req.difficulty)));
       case 'close':
         return boss ? this.end() : onlyBoss;
       case 'enter': {
@@ -66,7 +67,7 @@ export class LeagueDesk extends Desk<League> {
         return {};
       }
       case 'prep':
-      case 'buy':
+      case 'fit':
       case 'ready':
       case 'pick':
       case 'answer':

@@ -82,7 +82,7 @@ export function leagueChecks(check: Check): void {
         }
         if (l.phase !== 'fim') bug('the season did not end');
         const table = seasonTable(l);
-        if (table[0].points <= 0 || table.some((t) => t.record.w + t.record.l + t.record.t < 9 || t.money <= 800)) bug('somebody earned nothing');
+        if (table[0].points <= 0 || table.some((t) => t.record.w + t.record.l + t.record.t < 9 || t.money <= 3000)) bug('somebody earned nothing');
         l = must(l, { k: 'next' });
         if (l.season !== 2 || l.stage !== 0 || l.teams.some((t) => t.points !== 0)) bug('the new season is not clean');
       } catch (err) {
@@ -94,6 +94,14 @@ export function leagueChecks(check: Check): void {
   check('LEAGUE: friends met on the field, were invited (by friends too) and replayed ties', shared > 100 && offers > 10 && fromPeople > 0 && ties > 5, `${shared} ${offers} ${fromPeople} ${ties}`);
 
   {
+    const l = opened(2, 3);
+    const hard = must(newLeague('D', 3, 'dificil'), { k: 'enter', name: 'A', number: 1 });
+    check('LEAGUE: the organiser\u2019s difficulty sets the money and the pay', l.teams[0].money === 3000 && hard.teams[0].money === 1500 && must(hard, { k: 'prep', team: 1, what: 'sponsor' }).teams[0].money === 1875);
+    const { difficulty: _d, ...rest } = l;
+    const old = coerceLeague({ ...rest, teams: l.teams.map(({ owned: _o, ...t }) => ({ ...t, money: 50, garage: { motor: 1, drive: 0, launcher: 2, intake: 0, lift: 0 } })) });
+    check('LEAGUE: a career saved with the old workshop still opens', old?.difficulty === 'normal' && old.teams[0].garage.launcher === 'twinturret' && old.teams[0].money === 2250);
+  }
+  {
     let l = must(opened(3, 5), { k: 'start' });
     const m = pendingMatches(l.event!).find((q) => q.people.length === 1)!;
     const v = soloView(l.event!, m, m.people[0]);
@@ -101,7 +109,7 @@ export function leagueChecks(check: Check): void {
     const twice = must(must(l, { k: 'report', match: m.id, run: 'a', line: line(40, 20) }), { k: 'report', match: m.id, run: 'a', line: line(1, 2) });
     check('LEAGUE: two players of one room reporting it count once', twice.event!.quals[m.index].line!.red.total === 40);
     check('LEAGUE: a broken score is refused', ([null, {}, line(-1, 3), line(NaN, 3), line(99999, 3)] as MatchLine[]).every((x) => typeof leagueAct(l, { k: 'report', match: m.id, run: 'z', line: x }, env) === 'string'));
-    check('LEAGUE: nobody enters, buys or leaves while an event is on', ([{ k: 'enter', name: 'N', number: 9 }, { k: 'buy', team: 1, part: 'motor' }, { k: 'prep', team: 1, what: Object.keys({})[0] as never }, { k: 'leave', team: 1 }, { k: 'start' }, { k: 'next' }] as LAction[]).every((a) => typeof leagueAct(l, a, env) === 'string'));
+    check('LEAGUE: nobody enters, buys or leaves while an event is on', ([{ k: 'enter', name: 'N', number: 9 }, { k: 'fit', team: 1, slot: 'motor', part: '360' }, { k: 'prep', team: 1, what: Object.keys({})[0] as never }, { k: 'leave', team: 1 }, { k: 'start' }, { k: 'next' }] as LAction[]).every((a) => typeof leagueAct(l, a, env) === 'string'));
     const before = l.rng;
     l = must(l, { k: 'draw', match: m.id });
     check('LEAGUE: a drawn result comes from the same table as the other matches', l.rng !== before && !!l.event!.quals[m.index].line && ranking(l.event!).length === l.event!.teams.length && typeof drawMatch === 'function');
@@ -125,8 +133,8 @@ export function leagueChecks(check: Check): void {
   desks.carreira.handle({ k: 'create', name: 'Liga' }, here);
   const ana = far('carreira', { k: 'enter', name: 'Ana', number: 10 });
   const bia = far('carreira', { k: 'enter', name: 'Bia', number: 20 });
-  const mine = far('carreira', { k: 'buy', part: 'motor', team: bia.view!.me } as unknown as LeagueRequest, ana.token);
-  check('LEAGUE: a player acts for their own team only', mine.view!.l.teams[0].garage.motor === 1 && mine.view!.l.teams[1].garage.motor === 0 && !!far('carreira', { k: 'leave', team: bia.view!.me }, ana.token).error && !!far('carreira', { k: 'ready', on: true }).error);
+  const mine = far('carreira', { k: 'fit', slot: 'motor', part: '360', team: bia.view!.me } as unknown as LeagueRequest, ana.token);
+  check('LEAGUE: a player acts for their own team only', mine.view!.l.teams[0].garage.motor === '360' && mine.view!.l.teams[1].garage.motor === '286' && !!far('carreira', { k: 'leave', team: bia.view!.me }, ana.token).error && !!far('carreira', { k: 'ready', on: true }).error);
   check('LEAGUE: only the organiser starts, draws and closes, and a far caller cannot say they are local', ['start', 'draw', 'decide', 'next', 'close'].every((k) => !!far('carreira', { k, local: true, match: 'qual-0' }, ana.token).error));
   desks.carreira.handle({ k: 'start' }, here);
   desks = build();

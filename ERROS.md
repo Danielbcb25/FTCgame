@@ -28,6 +28,8 @@ problema que já existia no dsim (commit `e049032c`); “novo” nasceu nesta ve
 | 21 | Novo | Quem hospedou uma partida e saiu dela não conseguia abrir de novo a sala para jogar a repetição. | Revisão do código; conferido no navegador | Corrigido em `lan/group.ts` |
 | 22 | Novo | O AUTO programado não era fiel ao programa: desviava, chegava mais perto para atirar, só soltava o tiro que entraria e ligava o coletor sozinho. | Pedido de quem usa | Corrigido: `auto/runner.ts` e `auto/moves.ts` no lugar da direção da IA. O item 9 deixou de valer: um robô empurrado depois do último passo fica onde parou |
 | 23 | Novo | Depois de começar na parede lateral, terminar no ponto LOADING ZONE encostava o robô na mesma parede, e o LEAVE não contava. | Medição dos modelos com cada robô | Corrigido em `auto/places.ts`: o ponto fica 6 polegadas para dentro |
+| 24 | Novo | A carreira pagava pouco: o evento regional pagava o mesmo que a primeira seletiva, e a oficina só tinha um caminho de melhorias. | Pedido de quem usa | Corrigido em `career/model.ts` (prêmio por evento e dificuldade) e `career/garage.ts` (peças com prós e contras) |
+| 25 | Novo | Escolher a dificuldade já criava a carreira, sempre no Normal: o botão da opção enviava o formulário. | Teste no navegador | Corrigido em `OptRow.tsx`; teste em `career.ts` |
 
 ## Limites conhecidos
 

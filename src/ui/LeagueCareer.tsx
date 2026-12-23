@@ -2,13 +2,13 @@ import { useState } from 'react';
 import type { GameSettings, SoloPlan } from '../game';
 import { matchLineOf } from '../career/headless';
 import { careerSettings } from '../career/play';
-import { CAREER_NAME_MAX, playerPicks, tierOf, type CareerEvent, type Team } from '../career/model';
+import { CAREER_NAME_MAX, DIFFICULTIES, playerPicks, tierOf, type CareerEvent, type Difficulty, type Team } from '../career/model';
 import type { LeagueRequest, LeagueView } from '../league/desk';
 import { LEAGUE_EVENTS, LEAGUE_MAX, LEAGUE_MIN, leagueEventName, leagueSpec, pendingMatches, seasonTable, soloView, type League, type LeagueMatch, type LeagueTeam } from '../league/model';
 import { matchRoom } from '../lan/group';
 import { autoDriverFor, withProgramStart } from './autoPlan';
 import { loadAutos } from './autoStore';
-import { AdvanceTable, AutoPicker, Awards, Bracket, MatchCard, money, MyMatches, Ranking, SelectionPanel, Shop, Side, teamText } from './careerParts';
+import { AdvanceTable, AutoPicker, Awards, Bracket, DifficultyPicker, EventPay, MatchCard, money, MyMatches, Ranking, SelectionPanel, Shop, Side, teamText } from './careerParts';
 import { careerAuto, handIn, setCareerAuto, useDesk } from './deskClient';
 import { GroupPanel } from './GroupPanel';
 import type { LanJoin } from './LanHub';
@@ -42,7 +42,7 @@ export function LeagueCareer(p: Props) {
       <h1 className="ds-h1">{l ? l.name : 'Carreira com amigos'}</h1>
       <p className="ds-sub">
         {l
-          ? `Temporada ${l.season}, ${l.phase === 'fim' ? 'encerrada' : `evento ${l.stage + 1} de ${LEAGUE_EVENTS.length}: ${leagueEventName(l)}`}.${mine ? ` ${mine.number} ${mine.name}, caixa ${money(mine.money)}.` : ''}`
+          ? `Temporada ${l.season}, dificuldade ${DIFFICULTIES[l.difficulty].label.toLowerCase()}, ${l.phase === 'fim' ? 'encerrada' : `evento ${l.stage + 1} de ${LEAGUE_EVENTS.length}: ${leagueEventName(l)}`}.${mine ? ` ${mine.number} ${mine.name}, caixa ${money(mine.money)}.` : ''}`
           : `De ${LEAGUE_MIN} a ${LEAGUE_MAX} equipes nos mesmos eventos, como parceiras ou rivais. Vale mais ponto de avanço no fim da temporada.`}
       </p>
       <GroupPanel path="carreira" what="A carreira fica" />
@@ -66,25 +66,31 @@ export function LeagueCareer(p: Props) {
 
 function Create({ send, busy }: { send: Send; busy: boolean }) {
   const [name, setName] = useState('Carreira da turma');
+  const [difficulty, setDifficulty] = useState<Difficulty>('normal');
   return (
     <form
       className="ds-panel"
       onSubmit={(e) => {
         e.preventDefault();
-        void send({ k: 'create', name });
+        void send({ k: 'create', name, difficulty });
       }}
     >
       <div className="ds-panel-h">
         <h2 className="ds-panel-title">Nova carreira</h2>
       </div>
-      <div className="ds-panel-body ds-field-row">
-        <label className="ds-field grow">
+      <div className="ds-panel-body stack">
+        <label className="ds-field">
           <span className="cap">Nome da carreira</span>
           <input className="ds-input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
         </label>
-        <button className="ds-btn primary" disabled={busy || !name.trim()}>
-          Criar carreira
-        </button>
+        <DifficultyPicker value={difficulty} onPick={setDifficulty} />
+        <p className="ds-hint">A dificuldade vale para todas as equipes desta carreira.</p>
+        <div className="ds-field-row">
+          <span className="grow" />
+          <button className="ds-btn primary" disabled={busy || !name.trim()}>
+            Criar carreira
+          </button>
+        </div>
       </div>
     </form>
   );
@@ -122,6 +128,7 @@ function Season(p: SeasonProps) {
             <h2 className="ds-panel-title">Próximo evento: {leagueEventName(l)}</h2>
           </div>
           <div className="ds-panel-body stack">
+            <EventPay def={LEAGUE_EVENTS[l.stage]} difficulty={l.difficulty} />
             {mine && (
               <div className="ds-field-row">
                 <AutoPicker autoId={autoId} onPick={pickAuto} onAutonomous={p.onAutonomous} />
@@ -151,7 +158,9 @@ function Season(p: SeasonProps) {
           </div>
         </section>
       )}
-      {l.phase === 'oficina' && mine && <Shop team={mine} onPrep={(what) => void send({ k: 'prep', what })} onBuy={(part) => void send({ k: 'buy', part })} />}
+      {l.phase === 'oficina' && mine && (
+        <Shop team={{ ...mine, difficulty: l.difficulty }} onPrep={(what) => void send({ k: 'prep', what })} onFit={(slot, part) => void send({ k: 'fit', slot, part })} />
+      )}
 
       {e && mine && <MyNext {...p} e={e} mine={mine} autoId={autoId} />}
       {e?.phase === 'selection' && <SelectionPanel e={e} who={seat} onPick={(who) => void send({ k: 'pick', who })} onAnswer={(accept) => void send({ k: 'answer', accept })} />}

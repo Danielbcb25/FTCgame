@@ -1,8 +1,7 @@
-import type { Alliance, RobotSpec } from '../types';
+import type { Alliance } from '../types';
 import { nextRandom } from '../math';
-import { BB_HOOD_DEFAULT_DEG, BB_RP, BB_STORAGE_MAX, bbMassLimits } from '../games/biobuzz/config';
-import { bbCoerceSpec } from '../games/biobuzz/robotConfig';
-import { BB_STARTER_BOTS } from '../games/biobuzz/presets';
+import { BB_RP } from '../games/biobuzz/config';
+import { coerceGarage, fit, newGarage, type Garage, type PartSlot } from './garage';
 import type { AllianceLine, MatchLine } from './headless';
 import { MATCH_TABLE, type TableRow } from './matchTable';
 
@@ -13,7 +12,7 @@ import { MATCH_TABLE, type TableRow } from './matchTable';
  * What is the Competition Manual's (TU14) and is cited where it is used: ranking points and
  * ranking order (Tables 10-2, 13-1), alliance selection (13.7.1), how many alliances (Table 13-2),
  * the double elimination brackets (13.7.4, 13.7.5) and advancement points (4.1). What is this
- * game's own: the money, the garage, the preparation actions, the number of teams and spots at an
+ * game's own: the money, the difficulty, the workshop (`garage.ts`), the preparation actions, the number of teams and spots at an
  * event, and the rival teams, which are invented.
  */
 
@@ -96,14 +95,6 @@ export interface CareerEvent {
   earned: number;
 }
 
-export interface Garage {
-  motor: number;
-  drive: number;
-  launcher: number;
-  intake: number;
-  lift: number;
-}
-
 export interface Trophy {
   season: number;
   event: string;
@@ -117,6 +108,9 @@ export interface Career {
   season: number;
   money: number;
   garage: Garage;
+  /** parts bought, as `slot:id` */
+  owned: string[];
+  difficulty: Difficulty;
   judge: number;
   /** preparation actions left before the current event */
   prep: number;
@@ -141,14 +135,16 @@ export interface EventDef {
   rounds: number;
   spots: number;
   rating: [number, number];
+  /** what it pays: every match, a win on top, taking part, and the first four alliances of the bracket */
+  pay: { match: number; win: number; event: number; place: readonly [number, number, number, number]; /** per award point */ award: number };
 }
 
 /** teams are multiples of four, so every round seats everybody and nobody plays a SURROGATE match */
 export const EVENTS: readonly EventDef[] = [
-  { name: 'Seletiva 1', teams: 16, rounds: 5, spots: 4, rating: [10, 62] },
-  { name: 'Seletiva 2', teams: 20, rounds: 5, spots: 5, rating: [15, 68] },
-  { name: 'Campeonato Regional', teams: 24, rounds: 6, spots: 4, rating: [35, 85] },
-  { name: 'FIRST Championship', teams: 32, rounds: 6, spots: 0, rating: [52, 100] },
+  { name: 'Seletiva 1', teams: 16, rounds: 5, spots: 4, rating: [10, 62], pay: { match: 60, win: 100, event: 400, place: [1500, 800, 400, 250], award: 15 } },
+  { name: 'Seletiva 2', teams: 20, rounds: 5, spots: 5, rating: [15, 68], pay: { match: 80, win: 120, event: 500, place: [1800, 900, 500, 300], award: 18 } },
+  { name: 'Campeonato Regional', teams: 32, rounds: 6, spots: 6, rating: [35, 88], pay: { match: 150, win: 250, event: 1200, place: [4000, 2000, 1000, 600], award: 35 } },
+  { name: 'FIRST Championship', teams: 40, rounds: 6, spots: 0, rating: [52, 100], pay: { match: 300, win: 500, event: 2500, place: [8000, 4000, 2000, 1200], award: 60 } },
 ];
 export const PREP_PER_EVENT = 3;
 export const PLAYER = 0;
@@ -171,130 +167,64 @@ function shuffle<T>(c: { rng: number }, xs: T[]): T[] {
 }
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-// ── the garage ──────────────────────────────────────────────────────────────
+// ── difficulty ──────────────────────────────────────────────────────────────
 
-export interface UpgradeDef {
-  key: keyof Garage;
-  label: string;
-  levels: { name: string; cost: number }[];
-}
+export type Difficulty = 'facil' | 'normal' | 'dificil' | 'extremo';
+/** chosen once, when the career starts. `pay` multiplies everything earned, `rivals` moves the other
+ * teams' level (which is also the level of the AI drivers in the player's own matches) */
+export const DIFFICULTIES: Readonly<Record<Difficulty, { label: string; money: number; pay: number; rivals: number; about: string }>> = {
+  facil: { label: 'Fácil', money: 6000, pay: 1.5, rivals: -12, about: 'Ganhos 50% maiores e adversários mais fracos' },
+  normal: { label: 'Normal', money: 3000, pay: 1, rivals: 0, about: 'Ganhos e adversários padrão' },
+  dificil: { label: 'Difícil', money: 1500, pay: 0.75, rivals: 8, about: 'Ganhos 25% menores e adversários mais fortes' },
+  extremo: { label: 'Extremo', money: 0, pay: 0.5, rivals: 16, about: 'Só o robô do kit, metade dos ganhos e adversários muito fortes' },
+};
+/** anything that is not a difficulty is the normal one: careers saved before there was a choice */
+export const difficultyOf = (x: unknown): Difficulty => (typeof x === 'string' && Object.hasOwn(DIFFICULTIES, x) ? (x as Difficulty) : 'normal');
+/** an amount earned, at this difficulty, to the nearest 5 */
+export const earn = (n: number, d: Difficulty): number => Math.round((n * DIFFICULTIES[d].pay) / 5) * 5;
+export const matchPay = (def: number, won: boolean): number => EVENTS[def].pay.match + (won ? EVENTS[def].pay.win : 0);
+/** paid to every team that starts another season */
+export const SEASON_PAY = 1500;
+/** what a career saved with the old workshop gets on top: it started with 800, not with 3000 */
+export const OLD_SAVE_BONUS = 2200;
 
-export const UPGRADES: readonly UpgradeDef[] = [
-  {
-    key: 'motor',
-    label: 'Motores',
-    levels: [
-      { name: '286 rpm', cost: 0 },
-      { name: '360 rpm', cost: 400 },
-      { name: '440 rpm', cost: 800 },
-      { name: '520 rpm', cost: 1400 },
-    ],
-  },
-  {
-    key: 'drive',
-    label: 'Tração',
-    levels: [
-      { name: 'Tanque', cost: 0 },
-      { name: 'Mecanum', cost: 700 },
-      { name: 'Swerve', cost: 1800 },
-    ],
-  },
-  {
-    key: 'launcher',
-    label: 'Lançador',
-    levels: [
-      { name: 'Fixo', cost: 0 },
-      { name: 'Torre', cost: 1000 },
-      { name: 'Torre dupla', cost: 2000 },
-    ],
-  },
-  {
-    key: 'intake',
-    label: 'Coletor',
-    levels: [
-      { name: 'Frente', cost: 0 },
-      { name: 'Frente e trás', cost: 600 },
-    ],
-  },
-  {
-    key: 'lift',
-    label: 'Elevador para FLOWER',
-    levels: [
-      { name: 'Sem elevador', cost: 0 },
-      { name: 'Box tube atrás', cost: 900 },
-    ],
-  },
-];
+// ── the workshop ────────────────────────────────────────────────────────────
 
-/** the robot a garage builds: the StarterBot with its parts swapped, through dsim's own coercer */
-export function careerSpec(c: Pick<Career, 'team' | 'garage'>): RobotSpec {
-  const g = c.garage;
-  const base = BB_STARTER_BOTS[0];
-  const drivetrain = (['tank', 'mecanum', 'swerve'] as const)[g.drive];
-  const kind = (['dumper', 'turret', 'twinturret'] as const)[g.launcher];
-  const mount = kind === 'dumper' ? 'front' : kind === 'turret' ? 'center' : 'right';
-  const spec: RobotSpec = {
-    ...base,
-    name: c.team.name,
-    teamName: c.team.name,
-    teamNumber: c.team.number,
-    drivetrain,
-    driveRpm: [286, 360, 440, 520][g.motor],
-    ballStorage: BB_STORAGE_MAX,
-    scoreMode: kind,
-    shooterMount: mount,
-    intakeMount: g.intake > 0 ? 'frontback' : 'front',
-    bbMech: {
-      launcher:
-        kind === 'twinturret'
-          ? { kind, mount: 'right', mount2: 'left', hoodDeg: BB_HOOD_DEFAULT_DEG }
-          : { kind, mount, hoodDeg: BB_HOOD_DEFAULT_DEG },
-      lift: g.lift > 0 ? { kind: 'vslide', mount: 'back' } : null,
-      intake: { kind: 'sweeper' },
-    },
-  };
-  return bbCoerceSpec({ ...spec, massLb: bbMassLimits(spec).min });
-}
-
-export function nextUpgrade(c: Pick<Career, 'garage'>, key: keyof Garage): { name: string; cost: number } | null {
-  return UPGRADES.find((u) => u.key === key)?.levels[c.garage[key] + 1] ?? null;
-}
-
-export function buyUpgrade(c0: Career, key: keyof Garage): Career {
-  const up = nextUpgrade(c0, key);
-  if (!up || up.cost > c0.money) return c0;
+/** fit a part, buying it the first time. The same career comes back when it cannot be */
+export function fitPart(c0: Career, key: PartSlot, id: string): Career {
+  if (c0.event) return c0;
   const c = clone(c0);
-  c.money -= up.cost;
-  c.garage[key]++;
-  return c;
+  return fit(c, key, id) === null ? c : c0;
 }
 
 export type PrepAction = 'sponsor' | 'portfolio' | 'outreach';
 export const PREP: Record<PrepAction, { label: string; money: number; judge: number }> = {
-  sponsor: { label: 'Buscar patrocínio', money: 350, judge: 0 },
+  sponsor: { label: 'Buscar patrocínio', money: 500, judge: 0 },
   portfolio: { label: 'Trabalhar no portfólio', money: 0, judge: 14 },
-  outreach: { label: 'Fazer divulgação', money: 150, judge: 8 },
+  outreach: { label: 'Fazer divulgação', money: 250, judge: 8 },
 };
 
 export function prepare(c0: Career, a: PrepAction): Career {
   if (c0.prep <= 0 || c0.event) return c0;
   const c = clone(c0);
   c.prep--;
-  c.money += PREP[a].money;
+  c.money += earn(PREP[a].money, c.difficulty);
   c.judge = Math.min(100, c.judge + PREP[a].judge);
   return c;
 }
 
 // ── a new career, a new season ──────────────────────────────────────────────
 
-export function newCareer(name: string, number: number, seed: number): Career {
+export function newCareer(name: string, number: number, seed: number, difficulty: Difficulty = 'normal'): Career {
   return {
     v: 1,
     rng: seed | 0,
     team: { name: name.trim().slice(0, CAREER_NAME_MAX) || 'Minha equipe', number },
     season: 1,
-    money: 800,
-    garage: { motor: 0, drive: 0, launcher: 0, intake: 0, lift: 0 },
+    money: DIFFICULTIES[difficulty].money,
+    garage: newGarage(),
+    owned: [],
+    difficulty,
     judge: 20,
     prep: PREP_PER_EVENT,
     autoId: null,
@@ -312,7 +242,7 @@ export function newSeason(c0: Career): Career {
   c.next = 0;
   c.prep = PREP_PER_EVENT;
   c.judge = Math.round(c.judge / 2);
-  c.money += 500;
+  c.money += earn(SEASON_PAY, c.difficulty);
   return c;
 }
 
@@ -327,10 +257,10 @@ export interface Entrant {
   judge: number;
 }
 
-function makeTeams(c: { rng: number }, def: EventDef, people: readonly Entrant[], season: number): Team[] {
+function makeTeams(c: { rng: number }, def: EventDef, people: readonly Entrant[], season: number, rivals: number): Team[] {
   const names = shuffle(c, NAME_A.flatMap((a) => NAME_B.map((b) => `${a} ${b}`)));
   const [lo, hi] = def.rating;
-  const lift = (season - 1) * 4;
+  const lift = (season - 1) * 4 + rivals;
   const teams: Team[] = people.map((p, id) => ({ id, number: p.number, name: p.name, rating: 0, judge: p.judge }));
   const used = new Set(people.map((p) => p.number));
   for (let id = people.length; id < def.teams; id++) {
@@ -338,7 +268,7 @@ function makeTeams(c: { rng: number }, def: EventDef, people: readonly Entrant[]
     do number = 70000 + Math.floor(roll(c) * 20000);
     while (used.has(number));
     used.add(number);
-    const rating = Math.min(100, Math.round(between(c, lo, hi) + lift));
+    const rating = Math.max(0, Math.min(100, Math.round(between(c, lo, hi) + lift)));
     teams.push({ id, number, name: names[id], rating, judge: Math.round(between(c, 10, 40) + rating * 0.4) });
   }
   return teams;
@@ -347,14 +277,14 @@ function makeTeams(c: { rng: number }, def: EventDef, people: readonly Entrant[]
 export function enterEvent(c0: Career): Career {
   if (c0.event || c0.next === null) return c0;
   const c = clone(c0);
-  openEvent(c, c0.next, [{ ...c.team, judge: c.judge }], c.season);
+  openEvent(c, c0.next, [{ ...c.team, judge: c.judge }], c.season, c.difficulty);
   return c;
 }
 
 /** draw the field and the schedule, and play up to the first match a person is in */
-export function openEvent(c: Stage, di: number, people: readonly Entrant[], season: number): void {
+export function openEvent(c: Stage, di: number, people: readonly Entrant[], season: number, difficulty: Difficulty): void {
   const def = EVENTS[di];
-  const teams = makeTeams(c, def, people, season);
+  const teams = makeTeams(c, def, people, season, DIFFICULTIES[difficulty].rivals);
   const quals: QualMatch[] = [];
   let last: number[] = [];
   for (let r = 0; r < def.rounds; r++) {
@@ -540,7 +470,7 @@ export function recordMatch(c0: Career, line: MatchLine): Career {
   if (me > opp) c.record.w++;
   else if (me < opp) c.record.l++;
   else c.record.t++;
-  pay(c, 50 + (me > opp ? 80 : 0));
+  pay(c, matchPay(c.event!.def, me > opp));
   writeLine(c, pm.kind, pm.index, line);
   settle(c);
   return c;
@@ -564,7 +494,8 @@ function settle(c: Career): void {
   c.trophies.push(...won.trophies);
 }
 
-function pay(c: Career, n: number): void {
+function pay(c: Career, base: number): void {
+  const n = earn(base, c.difficulty);
   c.money += n;
   if (c.event) c.event.earned += n;
 }
@@ -825,18 +756,18 @@ function closeEvent(c: Stage): void {
   e.phase = 'done';
 }
 
-/** what a closed event gives one of its teams */
+/** what a closed event gives one of its teams, before the difficulty */
 export function eventReward(e: CareerEvent, who: number, season: number): { money: number; trophies: Trophy[] } {
-  const event = EVENTS[e.def].name;
+  const { name: event, pay: p } = EVENTS[e.def];
   const mine = playerSeed(e, who);
   const place = mine >= 0 ? e.placing.indexOf(mine) : -1;
-  let money = 200 + (place === 0 ? 1000 : place === 1 ? 500 : place > 1 ? 250 : 0);
+  let money = p.event + (p.place[place] ?? 0);
   const trophies: Trophy[] = [];
   if (place === 0) trophies.push({ season, event, what: 'Aliança vencedora' });
   if (place === 1) trophies.push({ season, event, what: 'Aliança finalista' });
   for (const a of e.awards) {
     if (a.team !== who) continue;
-    money += a.pts * 12;
+    money += a.pts * p.award;
     trophies.push({ season, event, what: `${a.award} Award, ${a.place}º lugar` });
   }
   return { money, trophies };
@@ -854,11 +785,14 @@ export function leaveEvent(c0: Career): Career {
   return c;
 }
 
+/** the last two events were smaller once, and a save may be in the middle of one */
+const fieldSizes = (def: number): number[] => [EVENTS[def].teams, ...(def === 2 ? [24] : def === 3 ? [32] : [])];
+
 /** is a stored event whole? */
 export function eventOk(e: CareerEvent): boolean {
   const num = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
   const def = EVENTS[e.def];
-  if (!def || !Array.isArray(e.teams) || e.teams.length !== def.teams) return false;
+  if (!def || !Array.isArray(e.teams) || !fieldSizes(e.def).includes(e.teams.length)) return false;
   if (!e.teams.every((t, i) => !!t && t.id === i && num(t.number) && typeof t.name === 'string' && num(t.rating) && num(t.judge))) return false;
   const seat = (x: unknown): boolean => Number.isInteger(x) && !!e.teams[x as number];
   const pair = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every(seat);
@@ -881,9 +815,10 @@ export function coerceCareer(raw: unknown): Career | null {
   const num = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
   if (c.v !== 1 || !num(c.rng) || !num(c.season) || !num(c.money) || !num(c.judge) || !num(c.prep)) return null;
   if (!c.team || typeof c.team.name !== 'string' || !num(c.team.number)) return null;
-  if (!c.garage || !UPGRADES.every((u) => Number.isInteger(c.garage[u.key]) && !!u.levels[c.garage[u.key]])) return null;
+  const shop = coerceGarage(c.garage, c.owned);
+  if (!shop) return null;
   if (!c.record || !Array.isArray(c.trophies)) return null;
   if (c.next !== null && !EVENTS[c.next]) return null;
   if (c.event && !eventOk(c.event)) return null;
-  return { ...c, autoId: typeof c.autoId === 'string' ? c.autoId : null };
+  return { ...c, ...shop, money: c.money + (c.owned ? 0 : OLD_SAVE_BONUS), difficulty: difficultyOf(c.difficulty), autoId: typeof c.autoId === 'string' ? c.autoId : null };
 }
