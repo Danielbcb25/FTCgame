@@ -285,7 +285,7 @@ export class LobbyClient {
    * ⚠️ The CALLER gates on `serverCaps()` containing `'bots'` — an older server ignores an
    * unknown message rather than refusing it, so an ungated button would silently do nothing.
    */
-  addBot(tier?: string, seat?: { alliance: Alliance; name: string }): void {
+  addBot(tier?: string, seat?: { alliance: Alliance; name: string; team?: number }): void {
     this.transport.send(encodeMsg({ t: 'addBot', tier, ...seat }));
   }
 

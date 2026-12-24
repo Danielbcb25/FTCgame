@@ -1322,6 +1322,21 @@ export function net3dChecks(check: Check): void {
         check('bots: the match started with four robots', room.tick > 0);
       }
 
+      // ---- a career team brings its own robot into every room ----
+      {
+        const builds = (id: string, teams: number[]): string[] => {
+          const room = new Room(id, () => {}, { kind: 'versus', game: 'biobuzz' });
+          room.add(mkClient(ROSTER[0], () => {}));
+          teams.forEach((team) => room.addBot(drv.tiers[0], { team }));
+          startRoom(room, [ROSTER[0].id]);
+          const setups = (room as unknown as { matchSetups: { spec: RobotSpec }[] }).matchSetups;
+          return setups.slice(1).map((s) => JSON.stringify(s.spec));
+        };
+        const a = builds('n3-team-a', [71234, 80001, 85555]);
+        const b = builds('n3-team-b', [85555, 71234, 80001]);
+        check('bots: a career team has the same robot in every room and seat', a.length === 3 && a[0] === b[1] && a[1] === b[2] && a[2] === b[0]);
+      }
+
       // ---- the bots DRIVE, and the recorder keeps what they did ----
       //
       // A 2D room on purpose: a bot is physics-agnostic and a whole 3D match here would cost

@@ -119,6 +119,20 @@ export function careerChecks(check: Check): void {
     }
   }
 
+  // ── a team keeps its robot ────────────────────────────────────────────────
+  {
+    const e = enterEvent(newCareer('x', 1, 9)).event!;
+    const robot = (t: number, seat: number, seed: number): string => {
+      const others = [1, 2, 3, 4].filter((x) => x !== t);
+      const at = (i: number) => e.teams[i === seat ? t : others[i]];
+      const m = { kind: 'qual' as const, label: '', index: 0, alliance: 'red' as const, partner: at(0), opponents: [at(1), at(2)] as [typeof e.teams[0], typeof e.teams[0]], replayOf: 0 };
+      return JSON.stringify(practiceSetups(careerSettings(DEFAULT_SETTINGS, newCareer('x', 1, 9), m, 0), 'biobuzz', seed).setups[seat].spec);
+    };
+    const moves = e.teams.slice(1).filter((t) => new Set([[0, 1], [1, 2], [2, 3], [0, 99]].map(([seat, seed]) => robot(t.id, seat, seed))).size !== 1);
+    check('CAREER: a team brings the same robot to every match, as partner or opponent', moves.length === 0, moves.map((t) => t.number).join());
+    check('CAREER: ...and the teams of an event do not all have one robot', new Set(e.teams.slice(1).map((t) => robot(t.id, 0, 1))).size >= 4);
+  }
+
   // ── whole seasons ─────────────────────────────────────────────────────────
   const problems: string[] = [];
   const seen = new Set<string>();

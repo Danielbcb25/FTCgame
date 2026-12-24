@@ -101,7 +101,7 @@ interface Props {
    * AN EVENT'S MATCH: the robot, the side and the line-up were settled before this screen, so it
    * does not offer them. The host's client seats an AI driver for every team nobody is playing.
    */
-  lineup?: { bots: { alliance: Alliance; tier: string; name: string }[] };
+  lineup?: { bots: { alliance: Alliance; tier: string; name: string; team?: number }[] };
 }
 
 type Phase = 'entry' | 'connecting' | 'room' | 'error';

@@ -859,6 +859,8 @@ export type PracticeSeatKind = 'none' | 'dummy' | 'ai';
 export interface PracticeSeat {
   kind: PracticeSeatKind;
   tier: string;
+  /** an event's team number: its AI driver brings that team's robot, the same in every match */
+  team?: number;
 }
 /** partner, opponent 1, opponent 2 */
 export type PracticeSeats = [PracticeSeat, PracticeSeat, PracticeSeat];

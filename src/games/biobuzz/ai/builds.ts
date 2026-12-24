@@ -187,12 +187,13 @@ function mix(seed: number): number {
  * THE ROBOT A BOT SEAT DRIVES — deterministic in `(seed, robotId)`: the roster is rotated by the
  * seed and indexed by the seat, so every peer that seats the same bot on the same robot of the
  * same match builds the same robot, and the bots of one match are all different robots (up to
- * six seats). `alliance` is accepted for the seam's signature and does not pick anything: the
+ * six seats). A seat that names a `team` gets that TEAM's robot whatever the match, so two teams of
+ * one match may have the same build. `alliance` is accepted for the seam's signature and does not pick anything: the
  * field is point-symmetric, so a build good for one side is good for the other.
  */
-export function bbBotBuild(opts: { seed: number; robotId: number; tier: string; alliance: Alliance }): RobotSpec {
+export function bbBotBuild(opts: { seed: number; robotId: number; tier: string; alliance: Alliance; team?: number }): RobotSpec {
   void opts.alliance;
   const n = ROSTER.length;
-  const i = (mix(opts.seed) + ((opts.robotId % n) + n)) % n;
+  const i = opts.team !== undefined ? mix(opts.team) % n : (mix(opts.seed) + ((opts.robotId % n) + n)) % n;
   return finish(ROSTER[i], opts.tier);
 }

@@ -32,7 +32,7 @@ export interface LanJoin {
   pending?: PendingLanRoom;
   plan?: RoomPlan;
   /** a career match: what to play it on, and who the AI drives */
-  seat?: { settings: GameSettings; bots: { alliance: TSide; tier: string; name: string }[] };
+  seat?: { settings: GameSettings; bots: { alliance: TSide; tier: string; name: string; team?: number }[] };
   /** the screen this match belongs to; absent is the tournament's */
   back?: 'season';
 }

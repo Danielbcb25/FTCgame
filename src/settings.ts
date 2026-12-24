@@ -112,7 +112,7 @@ function coercePracticeSeat(raw: unknown): PracticeSeat | null {
   const r = raw as Record<string, unknown>;
   if (r.kind !== 'none' && r.kind !== 'dummy' && r.kind !== 'ai') return null;
   if (typeof r.tier !== 'string' || r.tier.length > 32) return null;
-  return { kind: r.kind, tier: r.tier };
+  return { kind: r.kind, tier: r.tier, ...(typeof r.team === 'number' && Number.isInteger(r.team) ? { team: r.team } : {}) };
 }
 
 /** `game`'s three practice seats, or three None — at the game's default tier, so picking AI on
@@ -183,7 +183,7 @@ export function practiceSetups(
       setups.push({
         id,
         alliance,
-        spec: botDriver.build?.({ seed, robotId: id, tier, alliance }) ?? {
+        spec: botDriver.build?.({ seed, robotId: id, tier, alliance, team: pick.team }) ?? {
           ...DEFAULT_SPEC,
           name: `${tier} bot`,
           teamName: 'AI',

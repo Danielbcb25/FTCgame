@@ -30,6 +30,7 @@ problema que já existia no dsim (commit `e049032c`); “novo” nasceu nesta ve
 | 23 | Novo | Depois de começar na parede lateral, terminar no ponto LOADING ZONE encostava o robô na mesma parede, e o LEAVE não contava. | Medição dos modelos com cada robô | Corrigido em `auto/places.ts`: o ponto fica 6 polegadas para dentro |
 | 24 | Novo | A carreira pagava pouco: o evento regional pagava o mesmo que a primeira seletiva, e a oficina só tinha um caminho de melhorias. | Pedido de quem usa | Corrigido em `career/model.ts` (prêmio por evento e dificuldade) e `career/garage.ts` (peças com prós e contras) |
 | 25 | Novo | Escolher a dificuldade já criava a carreira, sempre no Normal: o botão da opção enviava o formulário. | Teste no navegador | Corrigido em `OptRow.tsx`; teste em `career.ts` |
+| 26 | Novo | A mesma equipe da IA aparecia com um robô diferente a cada partida: ele era sorteado pela partida e pela vaga. | Relato de quem usa | Corrigido: o número da equipe escolhe o robô, sozinho e com amigos; testes em `career.ts` e `net3d.ts` |
 
 ## Limites conhecidos
 

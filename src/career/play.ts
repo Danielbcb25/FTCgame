@@ -5,7 +5,7 @@ import { DEFAULT_ASSISTS } from '../sim/spawn';
 import type { AutoStep } from '../games/biobuzz/auto/program';
 import { createHeadlessMatch, type HeadlessMatch } from './headless';
 import { careerSpec } from './garage';
-import { tierOf, type Career, type PlayerMatch } from './model';
+import { tierOf, type Career, type PlayerMatch, type Team } from './model';
 
 /**
  * A CAREER MATCH AS A DSIM SOLO PRACTICE: the player's robot, an AI partner and two AI opponents,
@@ -13,7 +13,7 @@ import { tierOf, type Career, type PlayerMatch } from './model';
  * simulated are built from this one object.
  */
 export function careerSettings(base: GameSettings, c: Pick<Career, 'team' | 'garage'>, m: PlayerMatch, startIndex: number, startPose: StartPose | null = null): GameSettings {
-  const seat = (rating: number) => ({ kind: 'ai' as const, tier: tierOf(rating) });
+  const seat = (t: Team) => ({ kind: 'ai' as const, tier: tierOf(t.rating), team: t.number });
   return {
     ...base,
     game: 'biobuzz',
@@ -22,7 +22,7 @@ export function careerSettings(base: GameSettings, c: Pick<Career, 'team' | 'gar
     spec: careerSpec(c),
     startIndex,
     startPose,
-    practiceSeats: { ...base.practiceSeats, biobuzz: [seat(m.partner.rating), seat(m.opponents[0].rating), seat(m.opponents[1].rating)] },
+    practiceSeats: { ...base.practiceSeats, biobuzz: [seat(m.partner), seat(m.opponents[0]), seat(m.opponents[1])] },
   };
 }
 

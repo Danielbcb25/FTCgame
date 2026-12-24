@@ -723,7 +723,7 @@ export class Room {
   //     nothing competitive may read, and a match against three bots is not playtime.
 
   /** one seated bot: a synthetic roster row plus the tier it plays at. */
-  private readonly bots: { id: string; tier: string; alliance: Alliance; startIndex: number; name?: string }[] = [];
+  private readonly bots: { id: string; tier: string; alliance: Alliance; startIndex: number; name?: string; team?: number }[] = [];
   /**
    * May the host say what a bot is called? Only where the host is among friends (a tab, a LAN server):
    * on the cloud every name on screen has been through moderation, and this one would not have been.
@@ -765,7 +765,7 @@ export class Room {
    * one partner and two opponents rather than stacking a side — which is what "fill the empty
    * seats of the chosen format" means in a room where the format is the capacity.
    */
-  addBot(tier?: string, seat?: { alliance?: unknown; name?: unknown }): string | null {
+  addBot(tier?: string, seat?: { alliance?: unknown; name?: unknown; team?: unknown }): string | null {
     const drv = this.botDriver;
     if (!drv) return 'This game has no AI drivers yet.';
     if (this.pendingMatch || this.ranked) return 'A ranked match cannot have bots in it.';
@@ -776,6 +776,7 @@ export class Room {
     const blue = this.sideCount('blue');
     const alliance: Alliance = seat?.alliance === 'red' || seat?.alliance === 'blue' ? seat.alliance : red <= blue ? 'red' : 'blue';
     const name = this.namedBots && typeof seat?.name === 'string' ? seat.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
+    const team = Number.isInteger(seat?.team) ? (seat!.team as number) : undefined;
     const anchors = simModuleFor(this.game).startPoseCount;
     // the first anchor nobody on that alliance has claimed; past the anchors it wraps, exactly
     // as `startMatch` de-conflicts a human roster (the solver pushes an overlap apart)
@@ -789,7 +790,7 @@ export class Room {
         break;
       }
     }
-    this.bots.push({ id: `bot-${++this.botSeq}-${this.code}`, tier: drv.coerceTier(tier), alliance, startIndex, ...(name ? { name } : {}) });
+    this.bots.push({ id: `bot-${++this.botSeq}-${this.code}`, tier: drv.coerceTier(tier), alliance, startIndex, ...(name ? { name } : {}), ...(team !== undefined ? { team } : {}) });
     this.botsEverSeated = true;
     this.broadcastRoster();
     return null;
@@ -2211,9 +2212,10 @@ export class Room {
         si = (si + 1) % anchors;
       }
       used[alliance].add(si);
-      const named = c.tier === null ? undefined : this.bots.find((b) => b.id === c.key)?.name;
+      const bot = c.tier === null ? undefined : this.bots.find((b) => b.id === c.key);
+      const named = bot?.name;
       if (named) this.botNames.set(i, named);
-      const spec = (c.tier !== null ? drv?.build?.({ seed, robotId: i, tier: c.tier, alliance }) : undefined) ?? c.player.spec;
+      const spec = (c.tier !== null ? drv?.build?.({ seed, robotId: i, tier: c.tier, alliance, team: bot?.team }) : undefined) ?? c.player.spec;
       setups.push({
         id: i,
         alliance,

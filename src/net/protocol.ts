@@ -706,7 +706,7 @@ export type ClientMsg =
    * unknown folds to that driver's `defaultTier`, server-side, because a tier list is a
    * property of the game module and not of the client that names one.
    */
-  | { t: 'addBot'; tier?: string; /** the side; absent is the emptier one */ alliance?: Alliance; /** read only by a tab-hosted or LAN room (`Room.namedBots`) */ name?: string }
+  | { t: 'addBot'; tier?: string; /** the side; absent is the emptier one */ alliance?: Alliance; /** read only by a tab-hosted or LAN room (`Room.namedBots`) */ name?: string; /** a career team's number, which picks its robot */ team?: number }
   /** HOST ONLY: remove the bot seat with this roster `clientId` (the synthetic id the server
    *  minted for it and put in the roster). */
   | { t: 'removeBot'; seat: string }

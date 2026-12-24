@@ -41,7 +41,7 @@ export const BIOBUZZ_BOT: BotDriver = {
     return createBiobuzzBot(world, robotId, tier, seed);
   },
   // THE ROBOT: a roster build per seat, deterministic in (seed, robotId) — see `builds.ts`.
-  build(opts: { seed: number; robotId: number; tier: string; alliance: Alliance }): RobotSpec {
+  build(opts: { seed: number; robotId: number; tier: string; alliance: Alliance; team?: number }): RobotSpec {
     return bbBotBuild({ ...opts, tier: bbCoerceTier(opts.tier) });
   },
   // `drive` is DELIBERATELY ABSENT — see `BotDriver`'s header. A policy with hysteresis cannot

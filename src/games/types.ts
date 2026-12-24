@@ -415,8 +415,10 @@ export interface BotDriver {
    * START), `robotId` the seat — so every peer that seats the same bot builds the same robot.
    * The result is an ordinary `RobotSpec` that has already passed the game's coercer; it rides
    * the match's setups like a driver's, so a replay needs no bot to rebuild it.
+   * `team` is the number of the team in the seat, where there is one (a career event): it picks the
+   * robot INSTEAD of the seed and the seat, so a team brings the same robot to every match.
    */
-  build?(opts: { seed: number; robotId: number; tier: string; alliance: Alliance }): RobotSpec;
+  build?(opts: { seed: number; robotId: number; tier: string; alliance: Alliance; team?: number }): RobotSpec;
   /** @deprecated memoryless one-shot — see above. Prefer `create`. */
   drive?(world: World, robotId: number, tier: string): RobotCommand;
 }

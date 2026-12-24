@@ -344,7 +344,7 @@ function MyNext({ l, e, seat, mine, src, settings, send, onPlay, onJoin, autoId 
     setOpening(m.id);
     try {
       const bots = (['red', 'blue'] as const).flatMap((alliance) =>
-        m[alliance].filter((t) => !m.people.includes(t)).map((t) => ({ alliance, tier: tierOf(e.teams[t].rating), name: teamText(e.teams[t]) })),
+        m[alliance].filter((t) => !m.people.includes(t)).map((t) => ({ alliance, tier: tierOf(e.teams[t].rating), name: teamText(e.teams[t]), team: e.teams[t].number })),
       );
       onJoin({
         room: code,

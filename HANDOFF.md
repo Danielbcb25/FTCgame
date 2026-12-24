@@ -1,3 +1,10 @@
+# HANDOFF — 2026-12-23g (fork: a career team keeps its robot)
+
+**State: all green (shared 2999, biobuzz 5364 with PERF, mm 234, workers 83, build, audits). On `main`.**
+
+- **Owner:** the teams' robots changed from match to match. `BotDriver.build` takes `team`; `PracticeSeat.team` and `addBot`'s `team` carry it. An older LAN server ignores it.
+- **Gotcha:** two teams in one match may now have the same build (six in the roster).
+
 # HANDOFF — 2026-12-23f (fork: career difficulty, better pay, workshop of choices)
 
 **State: shared 2999, mm 234, workers, build and audits pass; biobuzz fails only the 8 PERF time budgets this machine already missed. On `main`.**
